@@ -123,7 +123,7 @@
 
 <div class="topbar">
   <div class="stars" id="stars">⭐ 0</div>
-  <button class="gear" id="gear" aria-label="おうちのひと せってい">⚙️</button>
+  <button class="gear" id="gear" aria-label="保護者の設定">⚙️</button>
 </div>
 
 <header>
@@ -140,65 +140,65 @@
     <path d="M44 56 L56 56 L50 64Z" fill="#ff8a3d"/>
     <path d="M40 90 l4 -6 M60 90 l-4 -6" stroke="#ff8a3d" stroke-width="4" stroke-linecap="round"/>
   </svg>
-  <div class="bubble" id="bubble">こんにちは！ぴっぴだよ。きょう やること、おしえてね！</div>
+  <div class="bubble" id="bubble">こんにちは！ぴっぴだよ。今日やること、教えてね！</div>
 </header>
 
 <div class="progress"><i id="bar"></i></div>
 <div class="progress-label" id="plabel"></div>
-<div class="breakbar" id="breakbar"><span id="breakText"></span><button id="breakBtn">☕ きゅうけい する</button></div>
+<div class="breakbar" id="breakbar"><span id="breakText"></span><button id="breakBtn">☕ 休憩する</button></div>
 
 <main>
   <section class="checks" id="checks">
-    <div class="checks-head"><span>✏️ こたえあわせ<small id="checkScore"></small></span><button id="checkClear">けす</button></div>
+    <div class="checks-head"><span>✏️ 答え合わせ<small id="checkScore"></small></span><button id="checkClear">消す</button></div>
     <div id="checkList"></div>
   </section>
   <ul id="list"></ul>
-  <div class="empty" id="empty"><b>📝</b>マイクを おして<br>「しゅくだいと、おふろと、あしたの じゅんび」<br>みたいに はなしてね<br><br>けいさんの こたえあわせも できるよ<br>「3たす5は8」<br><br>がっこうから かえったら<br>「ただいま！」って いってね</div>
+  <div class="empty" id="empty"><b>📝</b>マイクを押して<br>「宿題と、お風呂と、明日の準備」<br>みたいに話してね<br><br>計算の答え合わせもできるよ<br>「3足す5は8」<br><br>学校から帰ったら<br>「ただいま！」って言ってね</div>
 </main>
 
 <div class="dock">
   <div class="live" id="live"></div>
   <div class="dock-inner">
-    <button class="mic" id="mic" aria-label="はなす" hidden>🎤</button>
+    <button class="mic" id="mic" aria-label="話す" hidden>🎤</button>
     <form id="form">
-      <input type="text" id="input" placeholder="やること / おわった / 3+5=8" autocomplete="off">
-      <button class="send" type="submit">おくる</button>
+      <input type="text" id="input" placeholder="やること / 終わった / 3+5=8" autocomplete="off">
+      <button class="send" type="submit">送る</button>
     </form>
   </div>
 </div>
 
 <div class="sheet-bg" id="sheetBg">
   <div class="sheet">
-    <h2>おうちのひと せってい</h2>
-    <p class="note">データは この端末のブラウザに だけ保存されます。<br><span id="aiMode"></span><br><span id="modelInfo">さいごの返事: まだ ありません</span></p>
-    <div class="row"><span>こどもの なまえ</span><input type="text" id="sName" placeholder="例：はると"></div>
-    <div class="row"><span>おうえんの間隔</span>
-      <select id="sNudge"><option value="3">3分ごと</option><option value="5">5分ごと</option><option value="10">10分ごと</option><option value="0">おうえんしない</option></select></div>
-    <div class="row"><span>こえで しゃべる</span>
+    <h2>保護者の設定</h2>
+    <p class="note">データはこの端末のブラウザにだけ保存されます。<br><span id="aiMode"></span><br><span id="modelInfo">最後の返事: まだありません</span></p>
+    <div class="row"><span>子供の名前</span><input type="text" id="sName" placeholder="例：はると"></div>
+    <div class="row"><span>応援の間隔</span>
+      <select id="sNudge"><option value="3">3分ごと</option><option value="5">5分ごと</option><option value="10">10分ごと</option><option value="0">応援しない</option></select></div>
+    <div class="row"><span>声でしゃべる</span>
       <select id="sVoice"><option value="1">オン</option><option value="0">オフ</option></select></div>
-    <div class="row"><span>こえの しゅるい</span><select id="sVoiceId"></select></div>
-    <div class="row"><span>こえの たかさ <small id="pitchV"></small></span><input type="range" id="sPitch" min="0.5" max="2" step="0.1"></div>
-    <div class="row"><span>はやさ <small id="rateV"></small></span><input type="range" id="sRate" min="0.7" max="1.5" step="0.05"></div>
-    <div class="btns"><button class="btn" id="sTest">🔊 ためしに きく</button></div>
-    <div class="row col"><span>「ただいま」で いれる やること <small>（1行に1つ）</small></span><textarea id="sHome"></textarea></div>
-    <div class="row"><span>まちがえた時に<br>こたえを見せる</span>
+    <div class="row"><span>声の種類</span><select id="sVoiceId"></select></div>
+    <div class="row"><span>声の高さ <small id="pitchV"></small></span><input type="range" id="sPitch" min="0.5" max="2" step="0.1"></div>
+    <div class="row"><span>速さ <small id="rateV"></small></span><input type="range" id="sRate" min="0.7" max="1.5" step="0.05"></div>
+    <div class="btns"><button class="btn" id="sTest">🔊 試しに聞く</button></div>
+    <div class="row col"><span>「ただいま」で入れるやること <small>（1行に1つ）</small></span><textarea id="sHome"></textarea></div>
+    <div class="row"><span>間違えた時に<br>答えを見せる</span>
       <select id="sReveal"><option value="0">見せない（ヒントだけ）</option><option value="1">見せる</option></select></div>
     <div class="btns">
-      <button class="btn warn" id="sClearDone">できたのを けす</button>
-      <button class="btn warn" id="sReset">ぜんぶ リセット</button>
+      <button class="btn warn" id="sClearDone">できたのを消す</button>
+      <button class="btn warn" id="sReset">全部リセット</button>
     </div>
-    <h3>AIのせってい（HTML単体で使うとき）</h3>
-    <p class="note">claude.ai の外でこのHTMLを開いたときに使います。キーは この端末のブラウザにだけ保存され、HTMLファイルには入りません。</p>
-    <div class="row"><span>つなぎさき</span>
+    <h3>AIの設定（HTML単体で使うとき）</h3>
+    <p class="note">claude.ai の外でこのHTMLを開いたときに使います。キーはこの端末のブラウザにだけ保存され、HTMLファイルには入りません。</p>
+    <div class="row"><span>接続先</span>
       <select id="aProvider"><option value="openrouter">OpenRouter</option><option value="anthropic">Anthropic（Claude API）</option></select></div>
     <div class="row"><span>APIキー</span><input type="password" id="aKey" placeholder="sk-..." autocomplete="off"></div>
     <div class="row"><span>モデル</span><input type="text" class="wide" id="aModel"></div>
     <div class="btns">
-      <button class="btn" id="aTest">🔌 せつぞくテスト</button>
-      <button class="btn warn" id="aClear">キーを けす</button>
+      <button class="btn" id="aTest">🔌 接続テスト</button>
+      <button class="btn warn" id="aClear">キーを消す</button>
     </div>
     <div class="apistatus" id="aStatus"></div>
-    <div class="btns"><button class="btn primary" id="sClose">とじる</button></div>
+    <div class="btns"><button class="btn primary" id="sClose">閉じる</button></div>
   </div>
 </div>
 
@@ -254,7 +254,7 @@
   function fillVoiceSelect() {
     const sel = $("sVoiceId"); if (!sel) return;
     sel.innerHTML = "";
-    sel.append(new Option("おまかせ（にほんご）", ""));
+    sel.append(new Option("おまかせ（日本語）", ""));
     const vs = sysVoices().slice().sort((a, b) => (/^ja/i.test(b.lang) - /^ja/i.test(a.lang)));
     const ja = vs.filter(v => /^ja/i.test(v.lang)), other = vs.filter(v => !/^ja/i.test(v.lang));
     const add = (label, list) => {
@@ -263,8 +263,8 @@
       for (const v of list) g.append(new Option(`${v.name}${v.localService ? "" : " ☁️"}`, "sys:" + v.voiceURI));
       sel.append(g);
     };
-    add("この たんまつの にほんごの こえ", ja);
-    add("ほかの ことばの こえ", other);
+    add("この端末の日本語の声", ja);
+    add("ほかの言語の声", other);
     if ([...sel.options].some(o => o.value === S.voiceId)) sel.value = S.voiceId;
     else { sel.selectedIndex = 0; }
   }
@@ -324,8 +324,8 @@
     const el = $("modelInfo"); if (!el) return;
     const name = applied === true ? MODEL : (typeof applied === "string" ? applied : (applied && (applied.model || applied.name)) || "");
     const sec = ((now() - t0) / 1000).toFixed(1);
-    el.textContent = applied === undefined ? `さいごの返事: ${sec}秒（モデル情報なし）`
-      : name ? `さいごの返事: ${name}（${sec}秒）` : `さいごの返事: Haikuは使えず、おまかせのモデル（${sec}秒）`;
+    el.textContent = applied === undefined ? `最後の返事: ${sec}秒（モデル情報なし）`
+      : name ? `最後の返事: ${name}（${sec}秒）` : `最後の返事: Haikuは使えず、おまかせのモデル（${sec}秒）`;
   }
   // ---------- direct API (standalone HTML) ----------
   const API_KEY_STORE = "pippi-api-v1";
@@ -375,10 +375,10 @@
   }
   function apiError(e) {
     const st = $("aStatus"); if (!st) return;
-    const m = e && e.name === "AbortError" ? "じかんぎれ（へんじが おそい）"
-      : e && (e.status === 401 || e.status === 403) ? "キーが ちがうか、つかえない みたい"
-      : e && e.status === 402 ? "OpenRouter の残高が たりない みたい"
-      : e && e.status === 429 ? "ちょっと つかいすぎ。すこし まってね"
+    const m = e && e.name === "AbortError" ? "時間切れ（返事が遅い）"
+      : e && (e.status === 401 || e.status === 403) ? "キーが違うか、使えないみたい"
+      : e && e.status === 402 ? "OpenRouter の残高が足りないみたい"
+      : e && e.status === 429 ? "ちょっと使いすぎ。少し待ってね"
       : (e && e.message) || "つながらなかった";
     st.className = "apistatus ng"; st.textContent = "⚠️ " + m;
   }
@@ -390,7 +390,7 @@
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
       try {
         const txt = await callApi(prompt, text => { if (live) live.update(partialReply(text)); }, ctl.signal);
-        const el = $("modelInfo"); if (el) el.textContent = `さいごの返事: ${apiModel()}（${((now() - ms0) / 1000).toFixed(1)}秒）`;
+        const el = $("modelInfo"); if (el) el.textContent = `最後の返事: ${apiModel()}（${((now() - ms0) / 1000).toFixed(1)}秒）`;
         return parseObj(txt);
       } catch (e) { apiError(e); return null; }
       finally { clearTimeout(t); }
@@ -409,7 +409,7 @@
     finally { clearTimeout(t); }
   }
   const PERSONA = `あなたは子供のやることを手伝う、やさしくて明るいひよこのマスコット「ぴっぴ」です。
-相手は小さな子供です。ひらがな中心で、短く、あたたかく話します。せかしたり、しかったりしません。`;
+相手は小学生の子供で、漢字もある程度読めます。ふつうの漢字かな交じりで書き、むずかしい言葉は使わず、短く、あたたかく話します。せかしたり、しかったりしません。`;
 
   // ---------- task logic ----------
   // The current task is the one the child said they're starting (focusId), else the first unfinished one.
@@ -463,22 +463,22 @@
   function allDone() { return S.tasks.length > 0 && S.tasks.every(t => t.done); }
 
   const PRAISE = [
-    t => `「${t}」できたね！すごい すごい！`,
-    t => `やったー！「${t}」おわり！かっこいい！`,
-    t => `「${t}」がんばったね！ぴっぴ うれしいな！`,
-    t => `はなまる！「${t}」かんりょう！`,
+    t => `「${t}」できたね！すごいすごい！`,
+    t => `やったー！「${t}」終わり！かっこいい！`,
+    t => `「${t}」頑張ったね！ぴっぴ、うれしいな！`,
+    t => `はなまる！「${t}」完了！`,
   ];
   const CHEER = [
-    t => `「${t}」すすんでるかな？`,
-    t => `ちょうしは どう？「${t}」どんな かんじ？`,
-    t => `「${t}」どこまで できたかな？`,
-    t => `ぴっぴ みてるよ。「${t}」うまく いってる？`,
-    t => `「${t}」いま どのへんかな？ おしえてね`,
+    t => `「${t}」進んでるかな？`,
+    t => `調子はどう？「${t}」どんな感じ？`,
+    t => `「${t}」どこまでできたかな？`,
+    t => `ぴっぴ、見てるよ。「${t}」うまくいってる？`,
+    t => `「${t}」今どのへんかな？ 教えてね`,
   ];
   const pick = a => a[Math.floor(Math.random() * a.length)];
 
   function celebrateAll() {
-    say(`ぜんぶ おわったよ！${callName()}、ほんとうに すごい！🎉`, "cheer");
+    say(`全部終わったよ！${callName()}、本当にすごい！🎉`, "cheer");
     confetti(60);
   }
 
@@ -491,7 +491,7 @@
 子供(${callName()})が「${task.title}」をおわらせました。${next ? `つぎは「${next.title}」です。` : ""}
 具体的にほめて、つぎもさりげなくはげます一言を、40文字以内で。
 JSONだけで返す: {"reply":"..."}`, live, 8000);
-    const text = (r && r.reply) || (live.started ? "" : pick(PRAISE)(task.title) + (next ? ` つぎは「${next.title}」だよ` : ""));
+    const text = (r && r.reply) || (live.started ? "" : pick(PRAISE)(task.title) + (next ? ` 次は「${next.title}」だよ` : ""));
     live.finish(text, "cheer");
   }
 
@@ -508,19 +508,19 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   function localHandle(text) {
     if (/[？?]\s*$|なにする|なにを|どうしよう|どうする/.test(text)) {
       const c = current();
-      return say(c ? `いまは「${c.title}」だよ。いっしょに がんばろう！` : "やることを おしえてくれたら、リストに かくよ！");
+      return say(c ? `今は「${c.title}」だよ。一緒に頑張ろう！` : "やることを教えてくれたら、リストに書くよ！");
     }
     if (DONE_RE.test(text)) {
       const undone = S.tasks.filter(t => !t.done);
       const hit = undone.find(t => text.includes(t.title) || t.title.split(/\s/).some(w => w.length > 1 && text.includes(w))) || current();
       if (hit && completeTask(hit)) return praise(hit);
-      return say("おわったんだね！でも リストに のこってるのは もう ないよ✨");
+      return say("終わったんだね！でも、リストに残ってるのはもうないよ✨");
     }
     const parts = text.replace(/(やらなきゃ|やらないと|しなきゃ|します|する|やる)(こと)?/g, "")
       .split(/[、。,，\n]|それから|それと|あとは|あと|と(?=[ぁ-んァ-ヶ一-龠])/).map(s => s.trim().replace(/(と|とか)$/, "").trim()).filter(s => s.length > 0);
-    if (!parts.length) return say("もういちど おしえてくれる？");
+    if (!parts.length) return say("もう一度教えてくれる？");
     addTasks(parts.map(p => ({ title: p, ...guess(p) })));
-    say(`わかった！「${parts.join("」「")}」を かいたよ。いっしょに がんばろう！`);
+    say(`わかった！「${parts.join("」「")}」を書いたよ。一緒に頑張ろう！`);
   }
 
   // ---------- math checking (computed locally, never by the model) ----------
@@ -560,7 +560,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     let r = st[0]; ops.forEach((op, i) => r = op === "+" ? r + st[i + 1] : r - st[i + 1]);
     return Math.round(r * 1000) / 1000;
   }
-  const spoken = e => e.replace(/\+/g, "たす").replace(/-/g, "ひく").replace(/×/g, "かける").replace(/÷/g, "わる");
+  const spoken = e => e.replace(/\+/g, "足す").replace(/-/g, "引く").replace(/×/g, "掛ける").replace(/÷/g, "割る");
   const shown = e => e.replace(/-/g, " − ").replace(/\+/g, " + ").replace(/×/g, " × ").replace(/÷/g, " ÷ ");
 
   function tryMath(raw) {
@@ -575,7 +575,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     if (!results.length) {
       const q = s.match(/(\d+(?:[+\-×÷]\d+)+)/);
       if (!q) return false;
-      say(`「${spoken(q[1])}」は いくつかな？ ゆびで かぞえてみよう！ わかったら「${spoken(q[1])}は ◯◯」って おしえてね`);
+      say(`「${spoken(q[1])}」はいくつかな？ 指で数えてみよう！ わかったら「${spoken(q[1])}は◯◯」って教えてね`);
       return true;
     }
     S.checks = results.concat(S.checks).slice(0, 40); save(); renderChecks();
@@ -583,13 +583,13 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     if (!ng.length) {
       S.stars++; save(); render(); confetti(results.length > 2 ? 40 : 20);
       say(results.length === 1
-        ? `せいかい！「${spoken(results[0].expr)}」は ${results[0].given}！ すごいね！`
-        : `${results.length}もん ぜんぶ せいかい！ てんさいだね！`, "cheer");
+        ? `正解！「${spoken(results[0].expr)}」は${results[0].given}！ すごいね！`
+        : `${results.length}問全部正解！ 天才だね！`, "cheer");
     } else {
       const w = ng[0];
-      const head = ok.length ? `${ok.length}もん せいかい！ ` : "おしい！ ";
-      const tail = S.reveal ? `「${spoken(w.expr)}」の こたえは ${w.correct} だよ。` : `「${spoken(w.expr)}」は もういちど かぞえてみよう。ゆびを つかっても いいよ！`;
-      say(head + tail + (ng.length > 1 ? ` ほかにも ${ng.length - 1}もん みなおしてみてね` : ""));
+      const head = ok.length ? `${ok.length}問正解！ ` : "おしい！ ";
+      const tail = S.reveal ? `「${spoken(w.expr)}」の答えは${w.correct}だよ。` : `「${spoken(w.expr)}」はもう一度数えてみよう。指を使ってもいいよ！`;
+      say(head + tail + (ng.length > 1 ? ` ほかにも${ng.length - 1}問、見直してみてね` : ""));
     }
     return true;
   }
@@ -602,7 +602,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
       const d = document.createElement("div"); d.className = "crow" + (c.ok ? "" : " ng");
       d.innerHTML = `<span class="mark">${c.ok ? "⭕" : "🔺"}</span><span class="expr"></span><span class="hint"></span>`;
       d.querySelector(".expr").textContent = `${shown(c.expr)} = ${c.given}`;
-      d.querySelector(".hint").textContent = c.ok ? "" : (S.reveal ? `こたえ ${c.correct}` : "もういちど！");
+      d.querySelector(".hint").textContent = c.ok ? "" : (S.reveal ? `答え ${c.correct}` : "もう一度！");
       list.appendChild(d);
     }
     const ok = S.checks.filter(c => c.ok).length;
@@ -611,7 +611,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   $("checkClear").onclick = () => { S.checks = []; save(); renderChecks(); };
 
   // ---------- quick local intents: coming home, breaks, starting a task ----------
-  const DEFAULT_HOME = ["ランドセルを おく", "てを あらう", "れんらくちょうを だす", "きゅうしょくぶくろを だす", "あたらしい きゅうしょくぶくろを いれる"];
+  const DEFAULT_HOME = ["ランドセルを置く", "手を洗う", "連絡帳を出す", "給食袋を出す", "新しい給食袋を入れる"];
   const homeList = () => (S.homeRoutine && S.homeRoutine.length ? S.homeRoutine : DEFAULT_HOME);
   const HOME_RE = /(ただいま|かえってきた|帰ってきた|かえってきました|帰ってきました|かえったよ|帰ったよ|帰宅)/;
   const BREAK_END_RE = /((きゅうけい|休憩|ひとやすみ|一休み|やすみ|休み)(は)?\s*(おわり|終わり|おしまい|しゅうりょう|終了|おわった|終わった))|さいかい|再開|(つづき|続き)(を|から)?\s*(やる|する|はじめ|始め)/;
@@ -645,20 +645,20 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     const first = findTask(items[0]) || S.tasks.find(t => !t.done && items.some(x => normT(x) === normT(t.title)));
     if (first) focusTask(first);
     say(fresh.length
-      ? `おかえり！${S.name ? callName() + "！" : ""} かえってきたときの やることを ${fresh.length}こ かいたよ。まずは「${first ? first.title : items[0]}」から！`
-      : `おかえり！ かえってきたときの やることは もう リストに あるよ。「${first ? first.title : items[0]}」から やろう！`, "cheer");
+      ? `おかえり！${S.name ? callName() + "！" : ""} 帰ってきたときのやることを${fresh.length}個書いたよ。まずは「${first ? first.title : items[0]}」から！`
+      : `おかえり！ 帰ってきたときのやることは、もうリストにあるよ。「${first ? first.title : items[0]}」からやろう！`, "cheer");
     return true;
   }
 
   function tryBreak(text) {
     if (BREAK_END_RE.test(text) && !DONE_RE.test(text.replace(BREAK_END_RE, ""))) {
       const was = endBreak(); const c = current();
-      say(c ? (was ? `よし、さいかい！「${c.title}」の つづきを やろう！` : `「${c.title}」の つづき、いっしょに がんばろう！`) : "うん！ きゅうけい おわりだね", "talk");
+      say(c ? (was ? `よし、再開！「${c.title}」の続きをやろう！` : `「${c.title}」の続き、一緒に頑張ろう！`) : "うん！ 休憩終わりだね", "talk");
       return true;
     }
     if (BREAK_RE.test(text) && !DONE_RE.test(text)) {
       startBreak();
-      say("わかった！ ゆっくり やすんでね。おわったら「きゅうけい おわり」って おしえてね☕");
+      say("わかった！ ゆっくり休んでね。終わったら「休憩終わり」って教えてね☕");
       return true;
     }
     return false;
@@ -675,7 +675,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
       addTasks([{ title: name, ...guess(name) }]); t = S.tasks[S.tasks.length - 1];
     }
     focusTask(t);
-    say(`よーし！「${t.title}」スタート！ ぴっぴ みてるね`, "talk");
+    say(`よーし！「${t.title}」スタート！ ぴっぴ、見てるね`, "talk");
     return true;
   }
 
@@ -692,20 +692,20 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
       const r = await askStream(`${PERSONA}
 子供の名前: ${callName()}
 いまのやることリスト: ${JSON.stringify(list)}
-いま やっているタスク: ${cur ? `${cur.title}（id: ${cur.id}）` : "なし"}${S.breakStart ? "（いまは きゅうけいちゅう）" : ""}
+いま やっているタスク: ${cur ? `${cur.title}（id: ${cur.id}）` : "なし"}${S.breakStart ? "（いまは休憩中）" : ""}
 子供の発話: 「${text}」
 
 この発話を読みとって、JSONだけを返してください。かならず "reply" を最初に書くこと:
 {"reply":"子供への返事(40文字以内)",
- "add":[{"title":"短い名前(ひらがな多め、10文字くらいまで)","emoji":"ぴったりの絵文字1つ","minutes":目安の分数}],
+ "add":[{"title":"短い名前(ふつうの漢字かな交じり、10文字くらいまで)","emoji":"ぴったりの絵文字1つ","minutes":目安の分数}],
  "complete":["おわったタスクのid"],
  "focus":"これから始めるタスクのid。リストにないときは add に入れたタスクの title。なければ空",
  "pause":"start か end か 空"}
 ルール:
-- やることを言ったら add に1つずつ分けて入れる。replyで「かいたよ」と伝えて元気づける。
+- やることを言ったら add に1つずつ分けて入れる。replyで「書いたよ」と伝えて元気づける。
 - おわった・できたと言ったら、あてはまるidを complete に。どれか分からなければ「いま やっているタスク」のid。replyで具体的にほめる。
 - 「これから〇〇をはじめる」「つぎは〇〇」と言ったら、その〇〇を focus に。
-- きゅうけいする・やすむと言ったら pause を "start"。きゅうけいおわり・さいかいと言ったら "end"。
+- 休憩する・休むと言ったら pause を "start"。休憩終わり・再開と言ったら "end"。
 - それ以外(雑談・こまった等)は add も complete も空で、やさしく返事。
 - 子供にふさわしくない内容は追加しない。`, live);
       if (!r) return localHandle(text);
@@ -715,7 +715,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
       if (r.pause === "start") startBreak();
       else if (r.pause === "end") endBreak();
       if (r.focus) { const t = S.tasks.find(x => x.id === r.focus && !x.done) || findTask(String(r.focus)); if (t) focusTask(t); }
-      if (doneSome && allDone()) { live.finish(r.reply || (live.started ? "" : `ぜんぶ おわったよ！${callName()}、ほんとうに すごい！🎉`), "cheer"); confetti(60); return; }
+      if (doneSome && allDone()) { live.finish(r.reply || (live.started ? "" : `全部終わったよ！${callName()}、本当にすごい！🎉`), "cheer"); confetti(60); return; }
       live.finish(r.reply || (live.started ? "" : "うん！"), doneSome ? "cheer" : "talk");
     } finally { busy = false; }
   }
@@ -730,10 +730,10 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     c.lastNudge = now(); save();
     const live = liveReply();
     const r = await askStream(`${PERSONA}
-子供(${callName()})が「${c.title}」に ${Math.round(el)}分 とりくんでいます(めやすは${c.minutes}分)。
+子供(${callName()})が「${c.title}」に ${Math.round(el)}分 取り組んでいます(目安は${c.minutes}分)。
 ようすをうかがう、やさしい声かけを30文字以内で。
-例:「すすんでるかな？」「ちょうしは どう？」「どこまで できたかな？」のように、問いかけの形にする。
-きゅうけいをすすめない。せかさない。${c.lastNudgeText ? `前回は「${c.lastNudgeText}」と言ったので、ちがう言い方にする。` : ""}
+例:「進んでるかな？」「調子はどう？」「どこまでできたかな？」のように、問いかけの形にする。
+休憩をすすめない。急かさない。${c.lastNudgeText ? `前回は「${c.lastNudgeText}」と言ったので、ちがう言い方にする。` : ""}
 JSONだけで返す: {"reply":"..."}`, live, 8000);
     const msg = (r && r.reply) || (live.started ? "" : pick(CHEER)(c.title));
     live.finish(msg);
@@ -742,20 +742,20 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   setInterval(tick, 10000);
 
   // ---------- render ----------
-  const fmt = ms => { const m = Math.floor(ms / 60000); return m < 1 ? "いま はじめたよ" : `${m}ぷん やってるよ`; };
+  const fmt = ms => { const m = Math.floor(ms / 60000); return m < 1 ? "今始めたよ" : `${m}分やってるよ`; };
   function renderTimes() {
     const c = current();
     document.querySelectorAll("li[data-id]").forEach(li => {
       if (!c || li.dataset.id !== c.id) return;
       li.querySelector(".meta").textContent = S.breakStart
-        ? `☕ きゅうけいちゅう（ここまで ${Math.floor(elapsedMs(c) / 60000)}ぷん）`
-        : "▶ " + fmt(elapsedMs(c)) + `（めやす ${c.minutes}ぷん）`;
+        ? `☕ 休憩中（ここまで${Math.floor(elapsedMs(c) / 60000)}分）`
+        : "▶ " + fmt(elapsedMs(c)) + `（目安${c.minutes}分）`;
     });
     const bar = $("breakbar"), hasTask = !!c;
     bar.classList.toggle("show", hasTask);
     bar.classList.toggle("on", !!S.breakStart);
-    $("breakText").textContent = S.breakStart ? `☕ きゅうけいちゅう ${Math.floor((now() - S.breakStart) / 60000)}ぷん` : "";
-    $("breakBtn").textContent = S.breakStart ? "▶ さいかい する" : "☕ きゅうけい する";
+    $("breakText").textContent = S.breakStart ? `☕ 休憩中 ${Math.floor((now() - S.breakStart) / 60000)}分` : "";
+    $("breakBtn").textContent = S.breakStart ? "▶ 再開する" : "☕ 休憩する";
   }
   function render() {
     const ul = $("list"); ul.innerHTML = "";
@@ -763,10 +763,10 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     for (const t of S.tasks) {
       const li = document.createElement("li"); li.dataset.id = t.id;
       if (t.done) li.classList.add("done"); else if (c && t.id === c.id) li.classList.add("current");
-      const meta = t.done ? "できた！✨" : (c && t.id === c.id) ? "" : `めやす ${t.minutes}ぷん`;
+      const meta = t.done ? "できた！✨" : (c && t.id === c.id) ? "" : `目安 ${t.minutes}分`;
       li.innerHTML = `<button class="check" aria-label="できた">${t.done ? "✓" : ""}</button>
         <span class="emoji"></span><div class="txt"><div class="title"></div><div class="meta">${meta}</div></div>
-        <button class="del" aria-label="けす">×</button>`;
+        <button class="del" aria-label="消す">×</button>`;
       li.querySelector(".emoji").textContent = t.emoji;
       li.querySelector(".title").textContent = t.title;
       li.querySelector(".check").onclick = () => {
@@ -775,7 +775,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
       };
       if (!t.done) li.querySelector(".txt").onclick = () => {
         if (c && c.id === t.id && !S.breakStart) return;
-        focusTask(t); say(`「${t.title}」スタート！ がんばろう！`);
+        focusTask(t); say(`「${t.title}」スタート！ 頑張ろう！`);
       };
       li.querySelector(".del").onclick = () => { S.tasks = S.tasks.filter(x => x !== t); ensureCurrent(); save(); render(); };
       ul.appendChild(li);
@@ -806,18 +806,18 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   function setupDictation() {
     const mic = $("mic"); mic.hidden = false;
     let buf = "", listening = false;
-    dict.onPartial(({ text }) => $("live").textContent = (buf + text) || "きいてるよ……");
+    dict.onPartial(({ text }) => $("live").textContent = (buf + text) || "聞いてるよ……");
     dict.onFinal(({ text }) => { buf += text; $("live").textContent = buf; });
     dict.onState(({ state }) => {
       listening = state === "listening"; mic.classList.toggle("on", listening);
       mic.textContent = listening ? "⏹" : "🎤";
-      if (listening) $("live").textContent = "きいてるよ……";
+      if (listening) $("live").textContent = "聞いてるよ……";
       if (state === "idle") { const t = buf; buf = ""; $("live").textContent = ""; if (t.trim()) handle(t); }
     });
     mic.onclick = () => {
       if (listening) { dict.stop().catch(() => {}); return; }
       dict.start().catch(err => {
-        if (err && err.code === "not_granted") { mic.hidden = true; $("live").textContent = "もじで おしえてね"; }
+        if (err && err.code === "not_granted") { mic.hidden = true; $("live").textContent = "文字で教えてね"; }
       });
     };
   }
@@ -833,26 +833,26 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
       if (listening && rec) { rec.stop(); return; }
       rec = new SR(); rec.lang = "ja-JP"; rec.interimResults = true; rec.continuous = false;
       buf = "";
-      rec.onstart = () => { setUI(true); $("live").textContent = "きいてるよ……"; };
+      rec.onstart = () => { setUI(true); $("live").textContent = "聞いてるよ……"; };
       rec.onresult = ev => {
         let interim = "";
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
           const r = ev.results[i];
           if (r.isFinal) buf += r[0].transcript; else interim += r[0].transcript;
         }
-        $("live").textContent = (buf + interim) || "きいてるよ……";
+        $("live").textContent = (buf + interim) || "聞いてるよ……";
       };
       rec.onerror = ev => {
         if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
           mic.hidden = true;
           const why = !window.isSecureContext
-            ? "このひらきかた（ファイルを ちょくせつ）では マイクが つかえません。https か localhost で ひらいてね"
+            ? "この開き方（ファイルを直接）ではマイクが使えません。https か localhost で開いてね"
             : ev.error === "service-not-allowed"
-              ? "おんせいにんしきの サービスが つかえません（Googleアプリが むこう かも）"
-              : "マイクが きょかされていません（ブラウザの せってい を みてね）";
+              ? "音声認識のサービスが使えません（Googleアプリが無効かも）"
+              : "マイクが許可されていません（ブラウザの設定を見てね）";
           $("live").textContent = `${why}［${ev.error}］`;
         } else if (ev.error === "no-speech") {
-          $("live").textContent = "きこえなかったよ。もういちど おしてね";
+          $("live").textContent = "聞こえなかったよ。もう一度押してね";
         }
       };
       rec.onend = () => { setUI(false); const t = buf; buf = ""; $("live").textContent = ""; if (t.trim()) handle(t); };
@@ -867,7 +867,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     const el = $("aiMode"); if (!el) return;
     el.textContent = inClaude() ? "AI: claude.ai の Claude Haiku（キーは不要）"
       : API.key ? `AI: ${API.provider === "anthropic" ? "Anthropic" : "OpenRouter"} の ${apiModel()}`
-      : "AI: キー未設定（かんたんな ルールで うごきます）";
+      : "AI: キー未設定（簡単なルールで動きます）";
   }
   function loadApiUI() {
     $("aProvider").value = API.provider; $("aKey").value = API.key;
@@ -882,17 +882,17 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     saveApi(); showAiMode();
   }
   ["aProvider", "aKey", "aModel"].forEach(id => $(id).addEventListener("change", readApiUI));
-  $("aClear").onclick = () => { API.key = ""; saveApi(); $("aKey").value = ""; showAiMode(); $("aStatus").className = "apistatus"; $("aStatus").textContent = "キーを けしたよ"; };
+  $("aClear").onclick = () => { API.key = ""; saveApi(); $("aKey").value = ""; showAiMode(); $("aStatus").className = "apistatus"; $("aStatus").textContent = "キーを消したよ"; };
   $("aTest").onclick = async () => {
     readApiUI();
     const st = $("aStatus");
-    if (inClaude()) { st.className = "apistatus"; st.textContent = "いまは claude.ai の中なので、キーは つかわないよ"; return; }
-    if (!API.key) { st.className = "apistatus ng"; st.textContent = "⚠️ キーを いれてね"; return; }
-    st.className = "apistatus"; st.textContent = "つないでいるよ……";
+    if (inClaude()) { st.className = "apistatus"; st.textContent = "今は claude.ai の中なので、キーは使わないよ"; return; }
+    if (!API.key) { st.className = "apistatus ng"; st.textContent = "⚠️ キーを入れてね"; return; }
+    st.className = "apistatus"; st.textContent = "接続中……";
     const t0 = now(), ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
     try {
       const txt = await callApi('「こんにちは」とだけ、ひらがなで返してください。', () => {}, ctl.signal);
-      st.className = "apistatus ok"; st.textContent = `✅ つながったよ！（${((now() - t0) / 1000).toFixed(1)}秒）へんじ: ${txt.trim().slice(0, 20)}`;
+      st.className = "apistatus ok"; st.textContent = `✅ つながったよ！（${((now() - t0) / 1000).toFixed(1)}秒）返事: ${txt.trim().slice(0, 20)}`;
     } catch (e) { apiError(e); } finally { clearTimeout(to); }
   };
   $("gear").onclick = () => { $("sName").value = S.name; $("sNudge").value = String(S.nudgeMin); $("sVoice").value = S.voice ? "1" : "0"; $("sReveal").value = S.reveal ? "1" : "0"; $("sHome").value = homeList().join("\n");
@@ -904,7 +904,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   }
   const readVoiceUI = () => { S.voiceId = $("sVoiceId").value || ""; S.pitch = +$("sPitch").value; S.rate = +$("sRate").value; };
   ["sVoiceId", "sPitch", "sRate"].forEach(id => $(id).addEventListener("input", () => { readVoiceUI(); showSliders(); save(); }));
-  $("sTest").onclick = () => { interacted = true; readVoiceUI(); save(); speak(`こんにちは！ぴっぴだよ。${callName()}、きょうも いっしょに がんばろうね！`, true); };
+  $("sTest").onclick = () => { interacted = true; readVoiceUI(); save(); speak(`こんにちは！ぴっぴだよ。${callName()}、今日も一緒に頑張ろうね！`, true); };
   const closeSheet = () => {
     S.name = $("sName").value.trim().slice(0, 12); S.nudgeMin = +$("sNudge").value; S.voice = $("sVoice").value === "1"; S.reveal = $("sReveal").value === "1";
     const home = $("sHome").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 15);
@@ -917,13 +917,13 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
   $("sClearDone").onclick = () => { S.tasks = S.tasks.filter(t => !t.done); ensureCurrent(); save(); render(); };
   $("breakBtn").onclick = () => {
-    if (S.breakStart) { endBreak(); const c = current(); say(c ? `よし、さいかい！「${c.title}」の つづきを やろう！` : "さいかい！"); }
-    else { startBreak(); say("わかった！ ゆっくり やすんでね☕"); }
+    if (S.breakStart) { endBreak(); const c = current(); say(c ? `よし、再開！「${c.title}」の続きをやろう！` : "再開！"); }
+    else { startBreak(); say("わかった！ ゆっくり休んでね☕"); }
   };
-  $("sReset").onclick = () => { S.tasks = []; S.stars = 0; S.checks = []; S.breakStart = null; S.focusId = null; save(); render(); renderChecks(); say("リセットしたよ。また おしえてね！"); };
+  $("sReset").onclick = () => { S.tasks = []; S.stars = 0; S.checks = []; S.breakStart = null; S.focusId = null; save(); render(); renderChecks(); say("リセットしたよ。また教えてね！"); };
 
   ensureCurrent(); render(); renderChecks();
-  if (S.tasks.length && !allDone()) { const c = current(); $("bubble").textContent = `おかえり！いまは「${c.title}」だね。がんばろう！`; }
+  if (S.tasks.length && !allDone()) { const c = current(); $("bubble").textContent = `おかえり！今は「${c.title}」だね。頑張ろう！`; }
 })();
 </script>
 </body>
