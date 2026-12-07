@@ -96,6 +96,15 @@
   .btn.primary{background:var(--accent); color:#fff}
   .btn.warn{background:#ffe1e1; color:#b23b3b}
 
+  .breakbar{max-width:640px; width:100%; margin:6px auto 0; padding:0 16px; display:none; align-items:center; justify-content:flex-end; gap:10px}
+  .breakbar.show{display:flex}
+  .breakbar span{font-weight:800; color:#8a6d3b}
+  .breakbar button{border:0; border-radius:999px; padding:8px 14px; font:inherit; font-weight:800; font-size:15px; cursor:pointer; background:#fff; color:var(--ink); box-shadow:0 2px 0 var(--line)}
+  .breakbar.on{justify-content:space-between; background:#fff3d6; border-radius:16px; padding:8px 12px; width:calc(100% - 32px)}
+  .breakbar.on button{background:var(--ok); color:#fff; box-shadow:0 3px 0 #389a6c}
+  .txt{cursor:pointer}
+  .row textarea{font:inherit; font-size:15px; border:2px solid var(--line); border-radius:12px; padding:8px 10px; width:100%; min-height:130px; color:var(--ink); resize:vertical}
+  .row.col{flex-direction:column; align-items:stretch}
   .checks{background:var(--card); border-radius:20px; padding:12px 14px; box-shadow:0 3px 0 var(--line); margin-bottom:12px; display:none}
   .checks.show{display:block}
   .checks-head{display:flex; justify-content:space-between; align-items:center; font-weight:800; font-size:16px; margin-bottom:6px}
@@ -136,6 +145,7 @@
 
 <div class="progress"><i id="bar"></i></div>
 <div class="progress-label" id="plabel"></div>
+<div class="breakbar" id="breakbar"><span id="breakText"></span><button id="breakBtn">☕ きゅうけい する</button></div>
 
 <main>
   <section class="checks" id="checks">
@@ -143,7 +153,7 @@
     <div id="checkList"></div>
   </section>
   <ul id="list"></ul>
-  <div class="empty" id="empty"><b>📝</b>マイクを おして<br>「しゅくだいと、おふろと、あしたの じゅんび」<br>みたいに はなしてね<br><br>けいさんの こたえあわせも できるよ<br>「3たす5は8」</div>
+  <div class="empty" id="empty"><b>📝</b>マイクを おして<br>「しゅくだいと、おふろと、あしたの じゅんび」<br>みたいに はなしてね<br><br>けいさんの こたえあわせも できるよ<br>「3たす5は8」<br><br>がっこうから かえったら<br>「ただいま！」って いってね</div>
 </main>
 
 <div class="dock">
@@ -170,6 +180,7 @@
     <div class="row"><span>こえの たかさ <small id="pitchV"></small></span><input type="range" id="sPitch" min="0.5" max="2" step="0.1"></div>
     <div class="row"><span>はやさ <small id="rateV"></small></span><input type="range" id="sRate" min="0.7" max="1.5" step="0.05"></div>
     <div class="btns"><button class="btn" id="sTest">🔊 ためしに きく</button></div>
+    <div class="row col"><span>「ただいま」で いれる やること <small>（1行に1つ）</small></span><textarea id="sHome"></textarea></div>
     <div class="row"><span>まちがえた時に<br>こたえを見せる</span>
       <select id="sReveal"><option value="0">見せない（ヒントだけ）</option><option value="1">見せる</option></select></div>
     <div class="btns">
@@ -401,10 +412,36 @@
 相手は小さな子供です。ひらがな中心で、短く、あたたかく話します。せかしたり、しかったりしません。`;
 
   // ---------- task logic ----------
-  const current = () => S.tasks.find(t => !t.done);
+  // The current task is the one the child said they're starting (focusId), else the first unfinished one.
+  // Time per task = spentMs (banked) + the running stretch since runningSince. On a break nothing runs.
+  for (const t of S.tasks) {           // migrate tasks saved by older versions
+    if (t.startedAt !== undefined && t.runningSince === undefined) { t.spentMs = 0; t.runningSince = t.done ? null : t.startedAt; }
+    delete t.startedAt;
+  }
+  const current = () => S.tasks.find(t => !t.done && t.id === S.focusId) || S.tasks.find(t => !t.done);
+  const elapsedMs = t => (t.spentMs || 0) + (t.runningSince ? now() - t.runningSince : 0);
+  function stopClock(t) {
+    if (t && t.runningSince) { t.spentMs = (t.spentMs || 0) + (now() - t.runningSince); t.runningSince = null; }
+  }
   function ensureCurrent() {
     const c = current();
-    if (c && !c.startedAt) { c.startedAt = now(); c.lastNudge = 0; }
+    for (const t of S.tasks) if (t !== c) stopClock(t);
+    if (c && !S.breakStart && !c.runningSince) { c.runningSince = now(); if (c.lastNudge === undefined) c.lastNudge = 0; }
+  }
+  function focusTask(t) {
+    if (!t || t.done) return;
+    S.focusId = t.id; S.breakStart = null;
+    if (elapsedMs(t) >= t.minutes * 60000) t.lastNudge = now();   // already over time: don't nudge the instant it starts
+    ensureCurrent(); save(); render();
+  }
+  function startBreak() {
+    if (S.breakStart) return false;
+    stopClock(current()); S.breakStart = now(); save(); render(); return true;
+  }
+  function endBreak() {
+    if (!S.breakStart) return false;
+    S.breakStart = null; const c = current(); if (c && elapsedMs(c) >= c.minutes * 60000) c.lastNudge = now();
+    ensureCurrent(); save(); render(); return true;
   }
   function addTasks(list) {
     for (const t of list) {
@@ -416,7 +453,10 @@
   }
   function completeTask(task) {
     if (!task || task.done) return false;
+    stopClock(task);
     task.done = true; task.doneAt = now(); S.stars++;
+    if (S.focusId === task.id) S.focusId = null;
+    S.breakStart = null;
     ensureCurrent(); save(); render(); confetti();
     return true;
   }
@@ -457,13 +497,19 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
 
   // ---------- local fallback parser ----------
   const DONE_RE = /(おわった|終わった|おわり|できた|やった|すんだ|済んだ|完了|かんりょう)/;
-  const EMOJI = [[/しゅくだい|宿題|べんきょう|勉強|ドリル|けいさん|計算|かんじ|漢字/, "✏️", 20],
+  const EMOJI = [[/(て|手)を?\s*(あら|洗)|てあらい|手洗/, "🧼", 3], [/れんらくちょう|連絡帳/, "📒", 2],
+    [/(あたらしい|新しい).*(きゅうしょく|給食)/, "👜", 2], [/きゅうしょく|給食/, "🍱", 2],
+    [/しゅくだい|宿題|べんきょう|勉強|ドリル|けいさん|計算|かんじ|漢字/, "✏️", 20],
     [/おふろ|お風呂|ふろ/, "🛁", 20], [/は(みがき|をみがく)|歯/, "🪥", 5], [/かたづけ|片付け|おかたづけ/, "🧸", 10],
     [/じゅんび|準備|ランドセル/, "🎒", 10], [/ごはん|ご飯|たべ|食べ/, "🍚", 20], [/きがえ|着替え/, "👕", 5],
     [/ピアノ|れんしゅう|練習/, "🎹", 15], [/ほん|本|どくしょ|読書|おんどく|音読/, "📖", 10], [/ねる|寝る/, "🌙", 5]];
   function guess(title) { for (const [re, e, m] of EMOJI) if (re.test(title)) return { emoji: e, minutes: m }; return { emoji: "⭐", minutes: 15 }; }
 
   function localHandle(text) {
+    if (/[？?]\s*$|なにする|なにを|どうしよう|どうする/.test(text)) {
+      const c = current();
+      return say(c ? `いまは「${c.title}」だよ。いっしょに がんばろう！` : "やることを おしえてくれたら、リストに かくよ！");
+    }
     if (DONE_RE.test(text)) {
       const undone = S.tasks.filter(t => !t.done);
       const hit = undone.find(t => text.includes(t.title) || t.title.split(/\s/).some(w => w.length > 1 && text.includes(w))) || current();
@@ -564,34 +610,111 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   }
   $("checkClear").onclick = () => { S.checks = []; save(); renderChecks(); };
 
+  // ---------- quick local intents: coming home, breaks, starting a task ----------
+  const DEFAULT_HOME = ["ランドセルを おく", "てを あらう", "れんらくちょうを だす", "きゅうしょくぶくろを だす", "あたらしい きゅうしょくぶくろを いれる"];
+  const homeList = () => (S.homeRoutine && S.homeRoutine.length ? S.homeRoutine : DEFAULT_HOME);
+  const HOME_RE = /(ただいま|かえってきた|帰ってきた|かえってきました|帰ってきました|かえったよ|帰ったよ|帰宅)/;
+  const BREAK_END_RE = /((きゅうけい|休憩|ひとやすみ|一休み|やすみ|休み)(は)?\s*(おわり|終わり|おしまい|しゅうりょう|終了|おわった|終わった))|さいかい|再開|(つづき|続き)(を|から)?\s*(やる|する|はじめ|始め)/;
+  const BREAK_RE = /(きゅうけい|休憩|ひとやすみ|一休み|ひと休み|やすむ|休む|やすみたい|休みたい|やすみます|休みます)/;
+  const START_RE = /(?:これから|いまから|今から|つぎは|次は)\s*(.+?)\s*(?:を|、)?\s*(?:はじめ|始め|やり|やる|する|します|とりかか)/;
+  const START2_RE = /^(.+?)\s*を?\s*(?:はじめ|始め)(?:る|ます|よう|ようかな|るね|るよ|ます。)/;
+  const aiAvailable = () => !!sample || (!inClaude() && !!API.key);
+
+  const normT = s => s.replace(/[\s、。・！!？?]/g, "").replace(/(を|の|に|から)$/, "");
+  function bigrams(s) { const a = new Set(); for (let i = 0; i < s.length - 1; i++) a.add(s.slice(i, i + 2)); return a; }
+  function findTask(name) {
+    const n = normT(name || ""); if (!n) return null;
+    const undone = S.tasks.filter(t => !t.done);
+    const exact = undone.find(t => normT(t.title) === n); if (exact) return exact;
+    const part = undone.find(t => { const tt = normT(t.title); return tt.includes(n) || n.includes(tt); }); if (part) return part;
+    let best = null, score = 0; const bn = bigrams(n);
+    for (const t of undone) {
+      const bt = bigrams(normT(t.title)); let inter = 0; bn.forEach(x => bt.has(x) && inter++);
+      const sc = inter / Math.max(1, new Set([...bn, ...bt]).size);
+      if (sc > score) { score = sc; best = t; }
+    }
+    return score >= 0.4 ? best : null;
+  }
+
+  function tryHome(text) {
+    if (!HOME_RE.test(text)) return false;
+    const items = homeList();
+    const have = new Set(S.tasks.filter(t => !t.done).map(t => normT(t.title)));
+    const fresh = items.filter(x => !have.has(normT(x)));
+    if (fresh.length) addTasks(fresh.map(x => ({ title: x, emoji: guess(x).emoji, minutes: 3 })));
+    const first = findTask(items[0]) || S.tasks.find(t => !t.done && items.some(x => normT(x) === normT(t.title)));
+    if (first) focusTask(first);
+    say(fresh.length
+      ? `おかえり！${S.name ? callName() + "！" : ""} かえってきたときの やることを ${fresh.length}こ かいたよ。まずは「${first ? first.title : items[0]}」から！`
+      : `おかえり！ かえってきたときの やることは もう リストに あるよ。「${first ? first.title : items[0]}」から やろう！`, "cheer");
+    return true;
+  }
+
+  function tryBreak(text) {
+    if (BREAK_END_RE.test(text) && !DONE_RE.test(text.replace(BREAK_END_RE, ""))) {
+      const was = endBreak(); const c = current();
+      say(c ? (was ? `よし、さいかい！「${c.title}」の つづきを やろう！` : `「${c.title}」の つづき、いっしょに がんばろう！`) : "うん！ きゅうけい おわりだね", "talk");
+      return true;
+    }
+    if (BREAK_RE.test(text) && !DONE_RE.test(text)) {
+      startBreak();
+      say("わかった！ ゆっくり やすんでね。おわったら「きゅうけい おわり」って おしえてね☕");
+      return true;
+    }
+    return false;
+  }
+
+  function tryStart(text) {
+    if (DONE_RE.test(text)) return false;   // "Xおわった、つぎはY" → let the AI handle both
+    const m = text.match(START_RE) || text.match(START2_RE); if (!m) return false;
+    const name = m[1].replace(/^(じゃあ|よし|えっと|では)\s*/, "").replace(/(を|の|から)$/, "").trim();
+    if (!name || name.length > 20 || /なに|なん|何|どれ|いつ|？|\?/.test(name + text.slice(-1))) return false;
+    let t = findTask(name);
+    if (!t) {
+      if (aiAvailable()) return false;      // e.g. 宿題 vs しゅくだい: the AI can match it
+      addTasks([{ title: name, ...guess(name) }]); t = S.tasks[S.tasks.length - 1];
+    }
+    focusTask(t);
+    say(`よーし！「${t.title}」スタート！ ぴっぴ みてるね`, "talk");
+    return true;
+  }
+
   // ---------- main handler ----------
   let busy = false;
   async function handle(text) {
     text = text.trim(); if (!text || busy) return;
-    if (tryMath(text)) return;
+    if (tryMath(text) || tryHome(text) || tryBreak(text) || tryStart(text)) return;
     busy = true; thinking();
     try {
       const list = S.tasks.map(t => ({ id: t.id, title: t.title, done: t.done }));
+      const cur = current();
       const live = liveReply();
       const r = await askStream(`${PERSONA}
 子供の名前: ${callName()}
 いまのやることリスト: ${JSON.stringify(list)}
-いま「やっている」のは、まだおわっていない最初のものです。
+いま やっているタスク: ${cur ? `${cur.title}（id: ${cur.id}）` : "なし"}${S.breakStart ? "（いまは きゅうけいちゅう）" : ""}
 子供の発話: 「${text}」
 
 この発話を読みとって、JSONだけを返してください。かならず "reply" を最初に書くこと:
 {"reply":"子供への返事(40文字以内)",
  "add":[{"title":"短い名前(ひらがな多め、10文字くらいまで)","emoji":"ぴったりの絵文字1つ","minutes":目安の分数}],
- "complete":["おわったタスクのid"]}
+ "complete":["おわったタスクのid"],
+ "focus":"これから始めるタスクのid。リストにないときは add に入れたタスクの title。なければ空",
+ "pause":"start か end か 空"}
 ルール:
-- やることを言ったら add に1つずつ分けて入れる。complete は空。replyで「かいたよ」と伝えて元気づける。
-- おわった・できたと言ったら、あてはまるidを complete に。どれか分からなければ「やっている」もののid。replyで具体的にほめる。
+- やることを言ったら add に1つずつ分けて入れる。replyで「かいたよ」と伝えて元気づける。
+- おわった・できたと言ったら、あてはまるidを complete に。どれか分からなければ「いま やっているタスク」のid。replyで具体的にほめる。
+- 「これから〇〇をはじめる」「つぎは〇〇」と言ったら、その〇〇を focus に。
+- きゅうけいする・やすむと言ったら pause を "start"。きゅうけいおわり・さいかいと言ったら "end"。
 - それ以外(雑談・こまった等)は add も complete も空で、やさしく返事。
 - 子供にふさわしくない内容は追加しない。`, live);
       if (!r) return localHandle(text);
       if (Array.isArray(r.add) && r.add.length) addTasks(r.add);
       let doneSome = false;
       for (const id of (r.complete || [])) { const t = S.tasks.find(x => x.id === id); if (completeTask(t)) doneSome = true; }
+      if (r.pause === "start") startBreak();
+      else if (r.pause === "end") endBreak();
+      if (r.focus) { const t = S.tasks.find(x => x.id === r.focus && !x.done) || findTask(String(r.focus)); if (t) focusTask(t); }
       if (doneSome && allDone()) { live.finish(r.reply || (live.started ? "" : `ぜんぶ おわったよ！${callName()}、ほんとうに すごい！🎉`), "cheer"); confetti(60); return; }
       live.finish(r.reply || (live.started ? "" : "うん！"), doneSome ? "cheer" : "talk");
     } finally { busy = false; }
@@ -600,8 +723,8 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   // ---------- nudges ----------
   async function tick() {
     renderTimes();
-    const c = current(); if (!c || !S.nudgeMin || document.hidden || busy) return;
-    const el = (now() - c.startedAt) / 60000;
+    const c = current(); if (!c || S.breakStart || !S.nudgeMin || document.hidden || busy) return;
+    const el = elapsedMs(c) / 60000;
     if (el < c.minutes) return;
     if (c.lastNudge && now() - c.lastNudge < S.nudgeMin * 60000) return;
     c.lastNudge = now(); save();
@@ -623,8 +746,16 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   function renderTimes() {
     const c = current();
     document.querySelectorAll("li[data-id]").forEach(li => {
-      if (c && li.dataset.id === c.id) li.querySelector(".meta").textContent = "▶ " + fmt(now() - c.startedAt) + `（めやす ${c.minutes}ぷん）`;
+      if (!c || li.dataset.id !== c.id) return;
+      li.querySelector(".meta").textContent = S.breakStart
+        ? `☕ きゅうけいちゅう（ここまで ${Math.floor(elapsedMs(c) / 60000)}ぷん）`
+        : "▶ " + fmt(elapsedMs(c)) + `（めやす ${c.minutes}ぷん）`;
     });
+    const bar = $("breakbar"), hasTask = !!c;
+    bar.classList.toggle("show", hasTask);
+    bar.classList.toggle("on", !!S.breakStart);
+    $("breakText").textContent = S.breakStart ? `☕ きゅうけいちゅう ${Math.floor((now() - S.breakStart) / 60000)}ぷん` : "";
+    $("breakBtn").textContent = S.breakStart ? "▶ さいかい する" : "☕ きゅうけい する";
   }
   function render() {
     const ul = $("list"); ul.innerHTML = "";
@@ -639,8 +770,12 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
       li.querySelector(".emoji").textContent = t.emoji;
       li.querySelector(".title").textContent = t.title;
       li.querySelector(".check").onclick = () => {
-        if (t.done) { t.done = false; S.stars = Math.max(0, S.stars - 1); t.startedAt = null; ensureCurrent(); save(); render(); return; }
+        if (t.done) { t.done = false; S.stars = Math.max(0, S.stars - 1); t.runningSince = null; ensureCurrent(); save(); render(); return; }
         if (completeTask(t)) praise(t);
+      };
+      if (!t.done) li.querySelector(".txt").onclick = () => {
+        if (c && c.id === t.id && !S.breakStart) return;
+        focusTask(t); say(`「${t.title}」スタート！ がんばろう！`);
       };
       li.querySelector(".del").onclick = () => { S.tasks = S.tasks.filter(x => x !== t); ensureCurrent(); save(); render(); };
       ul.appendChild(li);
@@ -760,7 +895,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
       st.className = "apistatus ok"; st.textContent = `✅ つながったよ！（${((now() - t0) / 1000).toFixed(1)}秒）へんじ: ${txt.trim().slice(0, 20)}`;
     } catch (e) { apiError(e); } finally { clearTimeout(to); }
   };
-  $("gear").onclick = () => { $("sName").value = S.name; $("sNudge").value = String(S.nudgeMin); $("sVoice").value = S.voice ? "1" : "0"; $("sReveal").value = S.reveal ? "1" : "0";
+  $("gear").onclick = () => { $("sName").value = S.name; $("sNudge").value = String(S.nudgeMin); $("sVoice").value = S.voice ? "1" : "0"; $("sReveal").value = S.reveal ? "1" : "0"; $("sHome").value = homeList().join("\n");
     fillVoiceSelect(); $("sPitch").value = S.pitch; $("sRate").value = S.rate; showSliders(); loadApiUI();
     sheet.classList.add("open"); };
   function showSliders() {
@@ -771,14 +906,21 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   ["sVoiceId", "sPitch", "sRate"].forEach(id => $(id).addEventListener("input", () => { readVoiceUI(); showSliders(); save(); }));
   $("sTest").onclick = () => { interacted = true; readVoiceUI(); save(); speak(`こんにちは！ぴっぴだよ。${callName()}、きょうも いっしょに がんばろうね！`, true); };
   const closeSheet = () => {
-    S.name = $("sName").value.trim().slice(0, 12); S.nudgeMin = +$("sNudge").value; S.voice = $("sVoice").value === "1"; S.reveal = $("sReveal").value === "1"; readVoiceUI(); readApiUI(); renderChecks();
+    S.name = $("sName").value.trim().slice(0, 12); S.nudgeMin = +$("sNudge").value; S.voice = $("sVoice").value === "1"; S.reveal = $("sReveal").value === "1";
+    const home = $("sHome").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 15);
+    S.homeRoutine = (home.join("\n") === DEFAULT_HOME.join("\n")) ? [] : home;
+    readVoiceUI(); readApiUI(); renderChecks();
     if (!S.voice) { try { speechSynthesis.cancel(); } catch (e) {} }
     save(); sheet.classList.remove("open");
   };
   $("sClose").onclick = closeSheet;
   sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
   $("sClearDone").onclick = () => { S.tasks = S.tasks.filter(t => !t.done); ensureCurrent(); save(); render(); };
-  $("sReset").onclick = () => { S.tasks = []; S.stars = 0; S.checks = []; save(); render(); renderChecks(); say("リセットしたよ。また おしえてね！"); };
+  $("breakBtn").onclick = () => {
+    if (S.breakStart) { endBreak(); const c = current(); say(c ? `よし、さいかい！「${c.title}」の つづきを やろう！` : "さいかい！"); }
+    else { startBreak(); say("わかった！ ゆっくり やすんでね☕"); }
+  };
+  $("sReset").onclick = () => { S.tasks = []; S.stars = 0; S.checks = []; S.breakStart = null; S.focusId = null; save(); render(); renderChecks(); say("リセットしたよ。また おしえてね！"); };
 
   ensureCurrent(); render(); renderChecks();
   if (S.tasks.length && !allDone()) { const c = current(); $("bubble").textContent = `おかえり！いまは「${c.title}」だね。がんばろう！`; }
