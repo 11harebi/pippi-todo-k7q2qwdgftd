@@ -174,7 +174,7 @@
 <div class="sheet-bg" id="sheetBg">
   <div class="sheet">
     <h2>保護者の設定</h2>
-    <p class="note">データはこの端末のブラウザにだけ保存されます。<br><span id="aiMode"></span><br><span id="modelInfo">最後の返事: まだありません</span></p>
+    <p class="note">データはこの端末のブラウザにだけ保存されます。<br><span id="aiMode"></span><br><span id="modelInfo">最後の返事: まだありません</span><br><span id="ttsInfo">読み上げ: まだ しゃべっていません</span></p>
     <div class="row"><span>子供の名前</span><input type="text" id="sName" placeholder="例：はると"></div>
     <div class="row"><span>応援の間隔</span>
       <select id="sNudge"><option value="3">3分ごと</option><option value="5">5分ごと</option><option value="10">10分ごと</option><option value="0">応援しない</option></select></div>
@@ -243,18 +243,77 @@
   const stripEmoji = t => t.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "");
 
   // first=true cancels whatever is speaking; false queues after it
+  // iPhone/iPad Safari quirks handled here:
+  //  - speak() right after cancel() is often dropped silently → wait a moment after cancel
+  //  - the speech engine can get stuck "paused" after an interruption → resume() before speaking
+  //  - utterances can be garbage-collected mid-queue → keep references until they end
+  //  - after the mic is used, audio can stay in recording mode → play a short silent sound to switch back
+  const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const liveUtts = new Set();
+  let ttsGen = 0, lastTts = "まだ しゃべっていません";
+  const ttsNote = s => { lastTts = s; const el = $("ttsInfo"); if (el) el.textContent = "読み上げ: " + s; };
+
+  function makeUtt(t) {
+    const u = new SpeechSynthesisUtterance(t); u.lang = "ja-JP"; u.rate = S.rate; u.pitch = S.pitch;
+    const vs = sysVoices();
+    const v = (S.voiceId.startsWith("sys:") && vs.find(v => v.voiceURI === S.voiceId.slice(4))) || bestJa(vs);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    liveUtts.add(u);
+    u.onstart = () => ttsNote("OK");
+    u.onend = () => liveUtts.delete(u);
+    u.onerror = ev => {
+      liveUtts.delete(u);
+      if (ev.error === "interrupted" || ev.error === "canceled") return;
+      ttsNote("エラー（" + ev.error + "）");
+    };
+    return u;
+  }
   function speakSeg(text, first, force) {
     if ((!S.voice && !force) || !interacted) return;
-    const t = stripEmoji(text).trim(); if (!t) { if (first) try { speechSynthesis.cancel(); } catch (e) {} return; }
+    const t = stripEmoji(text).trim();
     try {
-      const u = new SpeechSynthesisUtterance(t); u.lang = "ja-JP"; u.rate = S.rate; u.pitch = S.pitch;
-      const vs = sysVoices();
-      const v = (S.voiceId.startsWith("sys:") && vs.find(v => v.voiceURI === S.voiceId.slice(4))) || bestJa(vs);
-      if (v) { u.voice = v; u.lang = v.lang; }
-      if (first) speechSynthesis.cancel();
-      speechSynthesis.speak(u);
+      const ss = window.speechSynthesis; if (!ss) { ttsNote("この ブラウザは 読み上げに 対応していません"); return; }
+      if (first) {
+        const gen = ++ttsGen;
+        const busy = ss.speaking || ss.pending;
+        if (busy) ss.cancel();
+        if (!t) return;
+        const go = () => { if (gen !== ttsGen) return; try { ss.resume(); ss.speak(makeUtt(t)); } catch (e) { ttsNote("エラー（" + e.message + "）"); } };
+        if (busy) setTimeout(go, IS_IOS ? 120 : 30); else go();
+      } else if (t) {
+        const gen = ttsGen;
+        // keep the queued sentence behind a pending cancel-delay of the first one
+        setTimeout(() => { if (gen !== ttsGen) return; try { ss.resume(); ss.speak(makeUtt(t)); } catch (e) {} }, IS_IOS ? 130 : 0);
+      }
+    } catch (e) { ttsNote("エラー（" + e.message + "）"); }
+  }
+
+  // Wake the audio back up on iPhone: a near-silent blip through Web Audio, and a silent utterance, from a tap.
+  let actx = null;
+  function audioNudge() {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === "suspended") actx.resume();
+      const b = actx.createBuffer(1, Math.max(1, actx.sampleRate / 20 | 0), actx.sampleRate);
+      const src = actx.createBufferSource(); src.buffer = b; src.connect(actx.destination); src.start(0);
     } catch (e) {}
   }
+  let lastUnlock = 0;
+  document.addEventListener("pointerdown", () => {
+    interacted = true;
+    if (!IS_IOS || now() - lastUnlock < 20000) return;
+    lastUnlock = now();
+    audioNudge();
+    try { const ss = window.speechSynthesis; if (ss && !ss.speaking && !ss.pending) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; ss.speak(u); } } catch (e) {}
+  }, true);
+
+  // If the engine claims to be speaking for far too long, it's stuck: clear it.
+  let stuckSince = 0;
+  setInterval(() => {
+    const ss = window.speechSynthesis; if (!ss) return;
+    if (ss.speaking && !liveUtts.size) { stuckSince = stuckSince || now(); if (now() - stuckSince > 8000) { ss.cancel(); stuckSince = 0; } }
+    else stuckSince = 0;
+  }, 2000);
   const speak = (text, force) => speakSeg(text, true, force);
 
   function fillVoiceSelect() {
@@ -861,7 +920,11 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
           $("live").textContent = "聞こえなかったよ。もう一度押してね";
         }
       };
-      rec.onend = () => { setUI(false); const t = buf; buf = ""; $("live").textContent = ""; if (t.trim()) handle(t); };
+      rec.onend = () => {
+        setUI(false); const t = buf; buf = ""; $("live").textContent = "";
+        if (IS_IOS) { audioNudge(); try { speechSynthesis.cancel(); } catch (e) {} }   // leave "recording" audio mode
+        if (t.trim()) setTimeout(() => handle(t), IS_IOS ? 250 : 0);
+      };
       try { rec.start(); } catch (e) {}
     };
   }
