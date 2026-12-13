@@ -265,12 +265,20 @@
     <div class="row"><span>声でしゃべる</span>
       <select id="sVoice"><option value="1">オン</option><option value="0">オフ</option></select></div>
     <div class="row"><span>読み上げの方法</span>
-      <select id="sTtsMode"><option value="device">端末の声</option><option value="openrouter">OpenRouter（クラウドの声）</option></select></div>
+      <select id="sTtsMode"><option value="device">端末の声</option><option value="openrouter">OpenRouter（クラウドの声）</option><option value="aivis">Aivis Cloud API（日本語特化）</option></select></div>
     <div id="ttsCloudBox">
       <div class="row"><span>OpenRouter キー<br><small>（読み上げ用・空欄ならAIのキー）</small></span><input type="password" id="aTtsKey" placeholder="sk-or-..." autocomplete="off"></div>
       <div class="row"><span>音声モデル</span><select id="sTtsModel"></select></div>
       <div class="row"><span>声</span><select id="sTtsVoice"></select></div>
       <p class="note" id="ttsModelNote"></p>
+    </div>
+    <div id="ttsAivisBox">
+      <div class="row"><span>Aivis の APIキー</span><input type="password" id="aAivisKey" placeholder="aivis_..." autocomplete="off"></div>
+      <div class="row"><span>音声モデル</span><select id="sAivisModel"></select></div>
+      <div class="row"><span>モデルUUID<br><small>（AivisHubからコピー）</small></span><input type="text" class="wide" id="sAivisUuid" placeholder="xxxxxxxx-xxxx-..." autocomplete="off" spellcheck="false"></div>
+      <div class="row"><span>スタイル</span><select id="sAivisStyle"></select></div>
+      <p class="note" id="aivisNote"></p>
+      <p class="note"><a href="https://hub.aivis-project.com/" target="_blank" rel="noopener">AivisHub でモデルを探す ↗</a>（モデルのページにUUIDがあります）</p>
     </div>
     <div class="row"><span>声の種類</span><select id="sVoiceId"></select></div>
     <div class="row"><span>声の高さ <small id="pitchV"></small></span><input type="range" id="sPitch" min="0.5" max="2" step="0.1"></div>
@@ -330,7 +338,7 @@
   const uid = () => Math.random().toString(36).slice(2, 9);
 
   // ---------- state ----------
-  let S = { tasks: [], stars: 0, name: "", nudgeMin: 5, voice: true, reveal: false, checks: [], voiceId: "claude:airy", pitch: 1.3, rate: 1.05, sttMode: "browser", sttModel: "openai/whisper-large-v3-turbo", ttsMode: "device", ttsModel: "deepgram/aura-2", ttsVoice: "" };
+  let S = { tasks: [], stars: 0, name: "", nudgeMin: 5, voice: true, reveal: false, checks: [], voiceId: "claude:airy", pitch: 1.3, rate: 1.05, sttMode: "browser", sttModel: "openai/whisper-large-v3-turbo", ttsMode: "device", ttsModel: "deepgram/aura-2", ttsVoice: "", aivisModel: "", aivisStyle: "" };
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
@@ -510,7 +518,68 @@
   let cloudChain = Promise.resolve(), cloudDisabled = "";
   const cloudSources = new Set();
   const ttsKey = () => (API.ttsKey || (API.provider === "openrouter" ? API.key : "") || "").trim();
-  const cloudOn = () => S.ttsMode === "openrouter" && !window.claude && !!ttsKey() && !cloudDisabled && !!(window.AudioContext || window.webkitAudioContext);
+  const AIVIS_DEFAULT_UUID = "a59cb814-0083-4369-8542-f51a29e72af7";   // the model used in Aivis's own API docs
+  const aivisKey = () => (API.aivisKey || "").trim();
+  const aivisUuid = () => (S.aivisModel || AIVIS_DEFAULT_UUID).trim();
+  let aivisModels = null, aivisModelsFrom = "";
+  const cloudOn = () => !window.claude && !cloudDisabled && !!(window.AudioContext || window.webkitAudioContext) &&
+    ((S.ttsMode === "openrouter" && !!ttsKey()) || (S.ttsMode === "aivis" && !!aivisKey() && !!aivisUuid()));
+  function cloudLabel() {
+    if (S.ttsMode === "aivis") {
+      const m = (aivisModels || []).find(x => x.uuid === aivisUuid());
+      return `Aivis：${m ? m.name : aivisUuid().slice(0, 8) + "…"}${S.aivisStyle ? " / " + S.aivisStyle : ""}`;
+    }
+    return `${currentTtsModel() ? currentTtsModel().name : S.ttsModel} / ${currentVoice()}`;
+  }
+  async function fetchAivis(text, signal) {
+    const body = { model_uuid: aivisUuid(), text, output_format: "mp3", use_volume_normalizer: true };
+    if (S.aivisStyle) body.style_name = S.aivisStyle;
+    const res = await fetch("https://api.aivis-project.com/v1/tts/synthesize", {
+      method: "POST", signal,
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + aivisKey() },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      let msg = ""; try { const j = await res.json(); msg = (j.detail && (typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail))) || (j.error && (j.error.message || j.error)) || ""; } catch (e) {}
+      const err = new Error(msg || ("HTTP " + res.status)); err.status = res.status; throw err;
+    }
+    return res.arrayBuffer();
+  }
+  // AivisHub model list (best effort; if it can't be loaded, a model UUID can be pasted instead)
+  function parseAivisModels(json) {
+    const arr = (json && (json.aivm_models || json.models || json.data || json.items)) || (Array.isArray(json) ? json : []);
+    return arr.map(m => {
+      const uuid = m.aivm_model_uuid || m.model_uuid || m.uuid || m.id;
+      const styles = [];
+      for (const sp of (m.speakers || [])) for (const st of (sp.styles || [])) { const n = st.name || st.style_name; if (n && !styles.includes(n)) styles.push(n); }
+      return { uuid, name: m.name || m.title || uuid, styles };
+    }).filter(m => m.uuid);
+  }
+  async function loadAivisModels() {
+    try {
+      const c = JSON.parse(localStorage.getItem("pippi-aivis-models") || "null");
+      if (c && Date.now() - c.at < 86400000 && c.list && c.list.length) { aivisModels = c.list; aivisModelsFrom = "cache"; return; }
+    } catch (e) {}
+    try {
+      const headers = aivisKey() ? { "Authorization": "Bearer " + aivisKey() } : {};
+      const res = await fetch("https://api.aivis-project.com/v1/aivm-models/search?sort=download&limit=30", { headers });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const list = parseAivisModels(await res.json());
+      if (!list.length) throw new Error("empty");
+      aivisModels = list; aivisModelsFrom = "live";
+      try { localStorage.setItem("pippi-aivis-models", JSON.stringify({ at: Date.now(), list })); } catch (e) {}
+    } catch (e) { aivisModelsFrom = "fallback"; }
+  }
+  async function loadAivisModelDetail(uuid) {   // styles for a pasted model
+    try {
+      const headers = aivisKey() ? { "Authorization": "Bearer " + aivisKey() } : {};
+      const res = await fetch("https://api.aivis-project.com/v1/aivm-models/" + encodeURIComponent(uuid), { headers });
+      if (!res.ok) return null;
+      const j = await res.json(); const m = parseAivisModels({ aivm_models: [j.aivm_model || j] })[0];
+      if (m) { aivisModels = (aivisModels || []).filter(x => x.uuid !== m.uuid).concat([m]); }
+      return m || null;
+    } catch (e) { return null; }
+  }
   function ensureAudio() {
     try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) {}
     return actx;
@@ -526,6 +595,7 @@
     return (m.jaVoices && m.jaVoices[0]) || m.voices[0] || S.ttsVoice || "";
   }
   async function fetchSpeech(text, signal) {
+    if (S.ttsMode === "aivis") return fetchAivis(text, signal);
     const body = { model: S.ttsModel || TTS_DEFAULT_MODEL, input: text, response_format: "mp3" };
     const v = currentVoice(); if (v) body.voice = v;
     const res = await fetch("https://openrouter.ai/api/v1/audio/speech", {
@@ -567,7 +637,7 @@
   function cloudErrText(e) {
     if (e && e.name === "AbortError") return ["時間切れ", false];
     if (e && (e.status === 401 || e.status === 403)) return ["読み上げのキーが使えない", true];
-    if (e && e.status === 402) return ["OpenRouter の残高が足りない", true];
+    if (e && e.status === 402) return [S.ttsMode === "aivis" ? "Aivis のクレジットが足りない" : "OpenRouter の残高が足りない", true];
     if (e && (e.status === 400 || e.status === 404 || e.status === 422)) return ["このモデルか声が使えない", true];
     if (e && e.status === 429) return ["使いすぎ", false];
     return [(e && e.message) || "つながらない", false];
@@ -582,7 +652,7 @@
       if (gen !== ttsGen) return;
       try {
         const buf = await audio; if (gen !== ttsGen) return;
-        ttsNote(`OK（クラウド：${currentTtsModel() ? currentTtsModel().name : S.ttsModel} / ${currentVoice()}）`);
+        ttsNote(`OK（クラウド：${cloudLabel()}）`);
         await playBuffer(buf, gen);
       } catch (e) {
         if (gen !== ttsGen) return;
@@ -1548,8 +1618,67 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     if (!m.completion) return `料金：100万文字あたり $${+(m.prompt * 1e6).toFixed(2)}（月6万文字で約$${(m.prompt * 60000).toFixed(2)}）`;
     return `料金：トークン単位（入力 100万あたり$${+(m.prompt * 1e6).toFixed(2)}・出力 100万あたり$${+(m.completion * 1e6).toFixed(2)}）`;
   }
+  function fillAivisModels() {
+    const sel = $("sAivisModel"); sel.innerHTML = "";
+    const list = aivisModels || [];
+    for (const m of list) sel.append(new Option(m.name, m.uuid));
+    if (!list.some(m => m.uuid === aivisUuid())) {
+      sel.append(new Option(aivisUuid() === AIVIS_DEFAULT_UUID && !S.aivisModel ? "公式ドキュメントの例のモデル" : "手入力したモデル", aivisUuid()));
+    }
+    sel.value = aivisUuid();
+    $("sAivisUuid").value = S.aivisModel || "";
+    fillAivisStyles();
+  }
+  function fillAivisStyles() {
+    const sel = $("sAivisStyle"); sel.innerHTML = "";
+    sel.append(new Option("（標準）", ""));
+    const m = (aivisModels || []).find(x => x.uuid === aivisUuid());
+    for (const st of (m ? m.styles : [])) sel.append(new Option(st, st));
+    if (S.aivisStyle && ![...sel.options].some(o => o.value === S.aivisStyle)) sel.append(new Option(S.aivisStyle, S.aivisStyle));
+    sel.value = S.aivisStyle || "";
+  }
+  function refreshAivisUI() {
+    const notes = ["料金：1万文字あたり440円（税込）の従量課金。月額1,980円で文字数無制限（1分10回まで）の定額プランもあります。"];
+    if (aivisModelsFrom === "fallback") notes.push("モデル一覧を読み込めなかったので、AivisHub でモデルを選んで、そのUUIDを上に貼ってね。");
+    if (window.claude) notes.push("claude.ai の中ではクラウドの声は使えないので、端末の声で読みます。");
+    else if (!aivisKey()) notes.push("⚠️ Aivis の APIキーを入れてね（ないときは端末の声で読みます）。");
+    if (cloudDisabled) notes.push("⚠️ さっきは使えませんでした（" + cloudDisabled + "）。設定を変えるともう一度試します。");
+    notes.push("つながらないときは、下の「声の種類」の端末の声で読みます。");
+    $("aivisNote").textContent = notes.join(" ");
+  }
+  async function loadAivisUI() {
+    $("aAivisKey").value = API.aivisKey || "";
+    fillAivisModels(); refreshAivisUI();
+    if (!window.claude && !aivisModels) {
+      await loadAivisModels();
+      if (S.aivisModel && !(aivisModels || []).some(m => m.uuid === S.aivisModel)) await loadAivisModelDetail(S.aivisModel);
+      fillAivisModels(); refreshAivisUI();
+    }
+  }
+  function readAivisUI(changed) {
+    API.aivisKey = $("aAivisKey").value.trim(); saveApi();
+    if (changed === "uuid") {
+      const u = $("sAivisUuid").value.trim();
+      S.aivisModel = u; S.aivisStyle = "";
+      if (u && !(aivisModels || []).some(m => m.uuid === u) && !window.claude) loadAivisModelDetail(u).then(() => { fillAivisModels(); refreshAivisUI(); });
+    } else if (changed === "model") {
+      S.aivisModel = $("sAivisModel").value; S.aivisStyle = "";
+    } else if (changed === "style") {
+      S.aivisStyle = $("sAivisStyle").value;
+    }
+    save(); cloudDisabled = "";
+    fillAivisModels(); refreshAivisUI();
+  }
+  $("aAivisKey").addEventListener("change", () => readAivisUI());
+  $("sAivisModel").addEventListener("change", () => readAivisUI("model"));
+  $("sAivisUuid").addEventListener("change", () => readAivisUI("uuid"));
+  $("sAivisStyle").addEventListener("change", () => readAivisUI("style"));
+
   function refreshTtsUI() {
-    const cloud = $("sTtsMode").value === "openrouter";
+    const mode = $("sTtsMode").value;
+    $("ttsAivisBox").hidden = mode !== "aivis";
+    if (mode === "aivis") { $("ttsCloudBox").hidden = true; refreshAivisUI(); return; }
+    const cloud = mode === "openrouter";
     $("ttsCloudBox").hidden = !cloud;
     if (!cloud) return;
     const m = currentTtsModel();
@@ -1565,7 +1694,8 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     $("sTtsMode").value = S.ttsMode || "device";
     $("aTtsKey").value = API.ttsKey || "";
     fillTtsModels(); refreshTtsUI();
-    if (!window.claude && !ttsModels) { await loadTtsModels(false); fillTtsModels(); refreshTtsUI(); }
+    if (S.ttsMode === "aivis") loadAivisUI();
+    if (!window.claude && !ttsModels && S.ttsMode === "openrouter") { await loadTtsModels(false); fillTtsModels(); refreshTtsUI(); }
   }
   function readTtsUI(changed) {
     S.ttsMode = $("sTtsMode").value;
@@ -1575,7 +1705,11 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     cloudDisabled = "";      // settings changed: try the cloud voice again
     refreshTtsUI();
   }
-  $("sTtsMode").addEventListener("change", () => { readTtsUI(); if (S.ttsMode === "openrouter" && !ttsModels && !window.claude) loadTtsModels(false).then(() => { fillTtsModels(); refreshTtsUI(); }); });
+  $("sTtsMode").addEventListener("change", () => {
+    readTtsUI();
+    if (S.ttsMode === "openrouter" && !ttsModels && !window.claude) loadTtsModels(false).then(() => { fillTtsModels(); refreshTtsUI(); });
+    if (S.ttsMode === "aivis") loadAivisUI();
+  });
   $("sTtsModel").addEventListener("change", () => readTtsUI("model"));
   $("sTtsVoice").addEventListener("change", () => readTtsUI());
   $("aTtsKey").addEventListener("change", () => readTtsUI());
