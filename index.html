@@ -264,6 +264,14 @@
       <select id="sNudge"><option value="3">3分ごと</option><option value="5">5分ごと</option><option value="10">10分ごと</option><option value="0">応援しない</option></select></div>
     <div class="row"><span>声でしゃべる</span>
       <select id="sVoice"><option value="1">オン</option><option value="0">オフ</option></select></div>
+    <div class="row"><span>読み上げの方法</span>
+      <select id="sTtsMode"><option value="device">端末の声</option><option value="openrouter">OpenRouter（クラウドの声）</option></select></div>
+    <div id="ttsCloudBox">
+      <div class="row"><span>OpenRouter キー<br><small>（読み上げ用・空欄ならAIのキー）</small></span><input type="password" id="aTtsKey" placeholder="sk-or-..." autocomplete="off"></div>
+      <div class="row"><span>音声モデル</span><select id="sTtsModel"></select></div>
+      <div class="row"><span>声</span><select id="sTtsVoice"></select></div>
+      <p class="note" id="ttsModelNote"></p>
+    </div>
     <div class="row"><span>声の種類</span><select id="sVoiceId"></select></div>
     <div class="row"><span>声の高さ <small id="pitchV"></small></span><input type="range" id="sPitch" min="0.5" max="2" step="0.1"></div>
     <div class="row"><span>速さ <small id="rateV"></small></span><input type="range" id="sRate" min="0.7" max="1.5" step="0.05"></div>
@@ -322,7 +330,7 @@
   const uid = () => Math.random().toString(36).slice(2, 9);
 
   // ---------- state ----------
-  let S = { tasks: [], stars: 0, name: "", nudgeMin: 5, voice: true, reveal: false, checks: [], voiceId: "claude:airy", pitch: 1.3, rate: 1.05, sttMode: "browser", sttModel: "openai/whisper-large-v3-turbo" };
+  let S = { tasks: [], stars: 0, name: "", nudgeMin: 5, voice: true, reveal: false, checks: [], voiceId: "claude:airy", pitch: 1.3, rate: 1.05, sttMode: "browser", sttModel: "openai/whisper-large-v3-turbo", ttsMode: "device", ttsModel: "deepgram/aura-2", ttsVoice: "" };
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
@@ -436,6 +444,11 @@
   function speakSeg(text, first, force) {
     if ((!S.voice && !force) || !interacted) return;
     const t = stripEmoji(text).trim();
+    if (cloudOn()) {
+      if (first && !t) { ttsGen++; stopCloud(); return; }
+      if (t) cloudSpeak(t, first);
+      return;
+    }
     try {
       const ss = window.speechSynthesis; if (!ss) { ttsNote("この ブラウザは 読み上げに 対応していません"); return; }
       if (first) {
@@ -466,6 +479,7 @@
   let lastUnlock = 0;
   document.addEventListener("pointerdown", () => {
     interacted = true;
+    ensureAudio();
     if (!IS_IOS || now() - lastUnlock < 20000) return;
     lastUnlock = now();
     audioNudge();
@@ -478,9 +492,135 @@
     const ss = window.speechSynthesis; if (!ss) return;
     if (ss.speaking && !liveUtts.size) { stuckSince = stuckSince || now(); if (now() - stuckSince > 8000) { ss.cancel(); stuckSince = 0; } }
     else stuckSince = 0;
-    if (M.tts && !ss.speaking && !ss.pending && !liveUtts.size) ttsTalking(false);   // a missed "end" event
+    if (M.tts && !ss.speaking && !ss.pending && !liveUtts.size && !cloudSources.size) ttsTalking(false);   // a missed "end" event
   }, 2000);
   const speak = (text, force) => speakSeg(text, true, force);
+
+  // ---------- クラウドの声（OpenRouter の読み上げ） ----------
+  // Each sentence is requested as soon as it is ready (so the next one downloads while the current one plays),
+  // then played in order through Web Audio. A sentence that fails or is too slow is read by the device voice.
+  const TTS_DEFAULT_MODEL = "deepgram/aura-2";
+  const TTS_FALLBACK_MODELS = [   // used when the live model list can't be loaded
+    { id: "deepgram/aura-2", name: "Deepgram: Aura-2", ja: true, voices: ["aura-2-izanami-ja", "aura-2-uzume-ja", "aura-2-ama-ja", "aura-2-ebisu-ja", "aura-2-fujin-ja"], jaVoices: ["aura-2-izanami-ja", "aura-2-uzume-ja", "aura-2-ama-ja", "aura-2-ebisu-ja", "aura-2-fujin-ja"], prompt: 0.00003, completion: 0 },
+    { id: "deepgram/flux-tts", name: "Deepgram: Flux TTS", ja: true, voices: ["flux-sayaka-ja", "flux-nozomi-ja", "flux-ayumi-ja", "flux-hayato-ja"], jaVoices: ["flux-sayaka-ja", "flux-nozomi-ja", "flux-ayumi-ja", "flux-hayato-ja"], prompt: 0.000045, completion: 0 },
+    { id: "qwen/qwen-audio-3.1-tts-flash", name: "Qwen: Qwen-Audio-3.1-TTS Flash", ja: true, voices: ["qwen-audio-3.1-tts-flash-nagi_ja"], jaVoices: ["qwen-audio-3.1-tts-flash-nagi_ja"], prompt: 0.00000023, completion: 0.00000187 },
+    { id: "hexgrad/kokoro-82m", name: "hexgrad: Kokoro 82M", ja: true, voices: ["jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo"], jaVoices: ["jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo"], prompt: 0.00000099, completion: 0 },
+  ];
+  let ttsModels = null, ttsModelsFrom = "";
+  let cloudChain = Promise.resolve(), cloudDisabled = "";
+  const cloudSources = new Set();
+  const ttsKey = () => (API.ttsKey || (API.provider === "openrouter" ? API.key : "") || "").trim();
+  const cloudOn = () => S.ttsMode === "openrouter" && !window.claude && !!ttsKey() && !cloudDisabled && !!(window.AudioContext || window.webkitAudioContext);
+  function ensureAudio() {
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) {}
+    return actx;
+  }
+  const isJaVoice = v => /(^|[-_])ja($|[-_])|^j[fm]_|japan/i.test(String(v));
+  function currentTtsModel() {
+    const list = ttsModels || TTS_FALLBACK_MODELS;
+    return list.find(m => m.id === S.ttsModel) || list.find(m => m.id === TTS_DEFAULT_MODEL) || list[0];
+  }
+  function currentVoice() {
+    const m = currentTtsModel(); if (!m) return S.ttsVoice || "";
+    if (S.ttsVoice && m.voices.includes(S.ttsVoice)) return S.ttsVoice;
+    return (m.jaVoices && m.jaVoices[0]) || m.voices[0] || S.ttsVoice || "";
+  }
+  async function fetchSpeech(text, signal) {
+    const body = { model: S.ttsModel || TTS_DEFAULT_MODEL, input: text, response_format: "mp3" };
+    const v = currentVoice(); if (v) body.voice = v;
+    const res = await fetch("https://openrouter.ai/api/v1/audio/speech", {
+      method: "POST", signal,
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + ttsKey(), "X-Title": "Pippi Todo" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      let msg = ""; try { const j = await res.json(); msg = (j.error && (j.error.message || j.error.type)) || ""; } catch (e) {}
+      const err = new Error(msg || ("HTTP " + res.status)); err.status = res.status; throw err;
+    }
+    return res.arrayBuffer();
+  }
+  function decodeAudio(ab) {
+    const ctx = ensureAudio();
+    return new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
+  }
+  function playBuffer(buf, gen) {
+    return new Promise(res => {
+      if (gen !== ttsGen) return res();
+      const ctx = ensureAudio(); const src = ctx.createBufferSource();
+      src.buffer = buf; src.connect(ctx.destination); cloudSources.add(src);
+      let done = false; const end = () => { if (done) return; done = true; cloudSources.delete(src); res(); };
+      src.onended = end; ttsTalking(true); src.start();
+      setTimeout(end, buf.duration * 1000 + 800);   // safety net if "ended" never fires
+    });
+  }
+  function stopCloud() { for (const s of cloudSources) { try { s.stop(); } catch (e) {} } cloudSources.clear(); }
+  function deviceSay(text) {   // device voice, waiting until it finishes (used as a fallback inside the cloud queue)
+    return new Promise(res => {
+      try {
+        const ss = window.speechSynthesis; if (!ss) return res();
+        const u = makeUtt(text); const oe = u.onend, oer = u.onerror;
+        u.onend = e => { oe && oe(e); res(); }; u.onerror = e => { oer && oer(e); res(); };
+        ss.resume(); ss.speak(u); setTimeout(res, 1500 + text.length * 260);
+      } catch (e) { res(); }
+    });
+  }
+  function cloudErrText(e) {
+    if (e && e.name === "AbortError") return ["時間切れ", false];
+    if (e && (e.status === 401 || e.status === 403)) return ["読み上げのキーが使えない", true];
+    if (e && e.status === 402) return ["OpenRouter の残高が足りない", true];
+    if (e && (e.status === 400 || e.status === 404 || e.status === 422)) return ["このモデルか声が使えない", true];
+    if (e && e.status === 429) return ["使いすぎ", false];
+    return [(e && e.message) || "つながらない", false];
+  }
+  function cloudSpeak(text, first) {
+    if (first) { ttsGen++; stopCloud(); try { speechSynthesis.cancel(); } catch (e) {} cloudChain = Promise.resolve(); }
+    const gen = ttsGen;
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 7000);
+    const audio = fetchSpeech(text, ctl.signal).then(decodeAudio).finally(() => clearTimeout(to));
+    audio.catch(() => {});
+    cloudChain = cloudChain.then(async () => {
+      if (gen !== ttsGen) return;
+      try {
+        const buf = await audio; if (gen !== ttsGen) return;
+        ttsNote(`OK（クラウド：${currentTtsModel() ? currentTtsModel().name : S.ttsModel} / ${currentVoice()}）`);
+        await playBuffer(buf, gen);
+      } catch (e) {
+        if (gen !== ttsGen) return;
+        const [why, permanent] = cloudErrText(e);
+        if (permanent) cloudDisabled = why;
+        await deviceSay(text);
+        ttsNote(`クラウドの声が使えなかったので端末の声で読みました（${why}）`);
+      }
+      if (gen === ttsGen) setTimeout(() => { if (!cloudSources.size && !liveUtts.size) ttsTalking(false); }, 200);
+    });
+  }
+
+  // live list of OpenRouter's speech models (voices + prices), cached for a day
+  function parseTtsModels(json) {
+    const arr = Array.isArray(json) ? json : (json && json.data) || [];
+    return arr.map(m => {
+      const raw = m.supported_voices || m.voices || (m.architecture && m.architecture.supported_voices) || [];
+      const voices = raw.map(v => typeof v === "string" ? v : (v && (v.id || v.voice_id || v.voice || v.name))).filter(Boolean);
+      const jaVoices = voices.filter(isJaVoice);
+      const ja = jaVoices.length > 0 || /japanese|日本語/i.test(m.description || "");
+      return { id: m.id, name: m.name || m.id, ja, voices: jaVoices.concat(voices.filter(v => !isJaVoice(v))), jaVoices,
+               prompt: +(m.pricing && m.pricing.prompt) || 0, completion: +(m.pricing && m.pricing.completion) || 0 };
+    }).filter(m => m.id);
+  }
+  async function loadTtsModels(force) {
+    try {
+      const c = JSON.parse(localStorage.getItem("pippi-tts-models") || "null");
+      if (!force && c && Date.now() - c.at < 86400000 && c.list && c.list.length) { ttsModels = c.list; ttsModelsFrom = "cache"; return; }
+    } catch (e) {}
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/models?output_modalities=speech");
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const list = parseTtsModels(await res.json());
+      if (!list.length) throw new Error("empty");
+      ttsModels = list; ttsModelsFrom = "live";
+      try { localStorage.setItem("pippi-tts-models", JSON.stringify({ at: Date.now(), list })); } catch (e) {}
+    } catch (e) { if (!ttsModels) { ttsModels = null; ttsModelsFrom = "fallback"; } }
+  }
 
   function fillVoiceSelect() {
     const sel = $("sVoiceId"); if (!sel) return;
@@ -1381,6 +1521,67 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   $("aProvider").addEventListener("change", () => setTimeout(refreshSttUI, 0));
   $("aKey").addEventListener("change", () => setTimeout(refreshSttUI, 0));
 
+  // ---------- 読み上げの設定 ----------
+  function fillTtsModels() {
+    const sel = $("sTtsModel"); const list = ttsModels || TTS_FALLBACK_MODELS;
+    sel.innerHTML = "";
+    const ja = list.filter(m => m.ja), other = list.filter(m => !m.ja);
+    const add = (label, arr) => {
+      if (!arr.length) return;
+      const g = document.createElement("optgroup"); g.label = label;
+      for (const m of arr) g.append(new Option((m.ja ? "🇯🇵 " : "") + m.name, m.id));
+      sel.append(g);
+    };
+    add("日本語の声があるモデル", ja); add("そのほか（日本語は未確認）", other);
+    sel.value = currentTtsModel() ? currentTtsModel().id : TTS_DEFAULT_MODEL;
+    fillTtsVoices();
+  }
+  function fillTtsVoices() {
+    const sel = $("sTtsVoice"), m = currentTtsModel(); sel.innerHTML = "";
+    if (!m || !m.voices.length) { sel.append(new Option("（標準の声）", "")); sel.value = ""; return; }
+    for (const v of m.voices) sel.append(new Option((isJaVoice(v) ? "🇯🇵 " : "") + v, v));
+    sel.value = currentVoice();
+  }
+  function ttsPriceText(m) {
+    if (!m) return "";
+    if (!m.prompt && !m.completion) return "料金：無料";
+    if (!m.completion) return `料金：100万文字あたり $${+(m.prompt * 1e6).toFixed(2)}（月6万文字で約$${(m.prompt * 60000).toFixed(2)}）`;
+    return `料金：トークン単位（入力 100万あたり$${+(m.prompt * 1e6).toFixed(2)}・出力 100万あたり$${+(m.completion * 1e6).toFixed(2)}）`;
+  }
+  function refreshTtsUI() {
+    const cloud = $("sTtsMode").value === "openrouter";
+    $("ttsCloudBox").hidden = !cloud;
+    if (!cloud) return;
+    const m = currentTtsModel();
+    const notes = [ttsPriceText(m)];
+    if (ttsModelsFrom === "fallback") notes.push("モデル一覧を読み込めなかったので、代表的なモデルだけ表示しています。");
+    if (window.claude) notes.push("claude.ai の中ではクラウドの声は使えないので、端末の声で読みます。");
+    else if (!ttsKey()) notes.push("⚠️ OpenRouter のキーを入れてね（ないときは端末の声で読みます）。");
+    if (cloudDisabled) notes.push("⚠️ さっきは使えませんでした（" + cloudDisabled + "）。設定を変えるともう一度試します。");
+    notes.push("つながらないときは、下の「声の種類」の端末の声で読みます。");
+    $("ttsModelNote").textContent = notes.filter(Boolean).join(" ");
+  }
+  async function loadTtsUI() {
+    $("sTtsMode").value = S.ttsMode || "device";
+    $("aTtsKey").value = API.ttsKey || "";
+    fillTtsModels(); refreshTtsUI();
+    if (!window.claude && !ttsModels) { await loadTtsModels(false); fillTtsModels(); refreshTtsUI(); }
+  }
+  function readTtsUI(changed) {
+    S.ttsMode = $("sTtsMode").value;
+    if (changed === "model") { S.ttsModel = $("sTtsModel").value; S.ttsVoice = ""; fillTtsVoices(); }
+    S.ttsVoice = $("sTtsVoice").value || currentVoice();
+    API.ttsKey = $("aTtsKey").value.trim(); saveApi(); save();
+    cloudDisabled = "";      // settings changed: try the cloud voice again
+    refreshTtsUI();
+  }
+  $("sTtsMode").addEventListener("change", () => { readTtsUI(); if (S.ttsMode === "openrouter" && !ttsModels && !window.claude) loadTtsModels(false).then(() => { fillTtsModels(); refreshTtsUI(); }); });
+  $("sTtsModel").addEventListener("change", () => readTtsUI("model"));
+  $("sTtsVoice").addEventListener("change", () => readTtsUI());
+  $("aTtsKey").addEventListener("change", () => readTtsUI());
+  $("aKey").addEventListener("change", () => setTimeout(refreshTtsUI, 0));
+  $("aProvider").addEventListener("change", () => setTimeout(refreshTtsUI, 0));
+
   // ---------- settings ----------
   const sheet = $("sheetBg");
   function showAiMode() {
@@ -1416,7 +1617,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     } catch (e) { apiError(e); } finally { clearTimeout(to); }
   };
   $("gear").onclick = () => { $("sName").value = S.name; $("sNudge").value = String(S.nudgeMin); $("sVoice").value = S.voice ? "1" : "0"; $("sReveal").value = S.reveal ? "1" : "0"; $("sHome").value = homeList().join("\n");
-    fillVoiceSelect(); $("sPitch").value = S.pitch; $("sRate").value = S.rate; showSliders(); loadApiUI(); showInstall(); loadSttUI();
+    fillVoiceSelect(); $("sPitch").value = S.pitch; $("sRate").value = S.rate; showSliders(); loadApiUI(); showInstall(); loadSttUI(); loadTtsUI();
     sheet.classList.add("open"); };
   function showSliders() {
     $("pitchV").textContent = (+$("sPitch").value).toFixed(1);
@@ -1424,7 +1625,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
   }
   const readVoiceUI = () => { S.voiceId = $("sVoiceId").value || ""; S.pitch = +$("sPitch").value; S.rate = +$("sRate").value; };
   ["sVoiceId", "sPitch", "sRate"].forEach(id => $(id).addEventListener("input", () => { readVoiceUI(); showSliders(); save(); }));
-  $("sTest").onclick = () => { interacted = true; readVoiceUI(); save(); speak(`こんにちは！ぴっぴだよ。${callName()}、今日も一緒に頑張ろうね！`, true); };
+  $("sTest").onclick = () => { interacted = true; ensureAudio(); readVoiceUI(); readTtsUI(); save(); speak(`こんにちは！ぴっぴだよ。${callName()}、今日も一緒に頑張ろうね！`, true); };
   const closeSheet = () => {
     S.name = $("sName").value.trim().slice(0, 12); S.nudgeMin = +$("sNudge").value; S.voice = $("sVoice").value === "1"; S.reveal = $("sReveal").value === "1";
     const home = $("sHome").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 15);
