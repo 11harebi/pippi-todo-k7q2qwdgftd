@@ -120,6 +120,7 @@
   }
   .mic svg{width:34px; height:34px}
   .mic:active{transform:translateY(3px); box-shadow:0 2px 0 #d96a22}
+  .mic.working{opacity:.6; animation:pulse 1s infinite}
   .mic.on{background:#ff5d5d; box-shadow:0 5px 0 #c94040; animation:pulse 1s infinite}
   @keyframes pulse{50%{transform:scale(1.07)}}
   form{flex:1; min-width:0; display:flex; gap:8px; background:#fff; border-radius:999px; padding:6px 6px 6px 16px; box-shadow:0 3px 0 var(--line)}
@@ -246,7 +247,7 @@
 <div class="dock">
   <div class="live" id="live"></div>
   <div class="dock-inner">
-    <button class="mic" id="mic" aria-label="話す" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg></button>
+    <button class="mic" id="mic" aria-label="話す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg></button>
     <form id="form">
       <input type="text" id="input" placeholder="やること / 終わった / 3+5=8" autocomplete="off">
       <button class="send" type="submit">送る</button>
@@ -274,6 +275,12 @@
       <button class="btn warn" id="sClearDone">できたのを消す</button>
       <button class="btn warn" id="sReset">全部リセット</button>
     </div>
+    <h3>音声認識</h3>
+    <div class="row"><span>方法</span>
+      <select id="sSttMode"><option value="browser">ブラウザ（端末の音声認識）</option><option value="openrouter">OpenRouter（録音して文字起こし）</option></select></div>
+    <div class="row" id="sttModelRow"><span>文字起こしモデル</span><select id="sSttModel"></select></div>
+    <div class="row" id="sttKeyRow"><span>OpenRouter キー<br><small>（文字起こし用・AIで同じキーを使うなら不要）</small></span><input type="password" id="aSttKey" placeholder="sk-or-..." autocomplete="off"></div>
+    <p class="note" id="sttStatus"></p>
     <div id="installBox">
       <h3>アプリとして入れる</h3>
       <p class="note" id="installNote"></p>
@@ -315,7 +322,7 @@
   const uid = () => Math.random().toString(36).slice(2, 9);
 
   // ---------- state ----------
-  let S = { tasks: [], stars: 0, name: "", nudgeMin: 5, voice: true, reveal: false, checks: [], voiceId: "claude:airy", pitch: 1.3, rate: 1.05 };
+  let S = { tasks: [], stars: 0, name: "", nudgeMin: 5, voice: true, reveal: false, checks: [], voiceId: "claude:airy", pitch: 1.3, rate: 1.05, sttMode: "browser", sttModel: "openai/whisper-large-v3-turbo" };
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
@@ -383,7 +390,7 @@
   // ---------- capabilities ----------
   let sample = null, dict = null;
   window.claude?.use?.("sample").then(x => sample = x).catch(() => {});
-  window.claude?.use?.("dictation").then(x => { dict = x; if (x) setupDictation(); }).catch(() => {});
+  window.claude?.use?.("dictation").then(x => { dict = x; if (x) wireDictation(); }).catch(() => {});
 
   // ---------- speech out (device voice) ----------
   let interacted = false;
@@ -1118,37 +1125,104 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     e.preventDefault(); const v = $("input").value; $("input").value = ""; handle(v);
   });
 
-  function setupDictation() {
-    const mic = $("mic"); mic.hidden = false;
-    let buf = "", listening = false;
-    dict.onPartial(({ text }) => $("live").textContent = (buf + text) || "聞いてるよ……");
-    dict.onFinal(({ text }) => { buf += text; $("live").textContent = buf; });
-    dict.onState(({ state }) => {
-      listening = state === "listening"; mic.classList.toggle("on", listening); setListening(listening);
-      mic.innerHTML = listening ? ICON_STOP : ICON_MIC;
-      if (listening) $("live").textContent = "聞いてるよ……";
-      if (state === "idle") { const t = buf; buf = ""; $("live").textContent = ""; if (t.trim()) handle(t); }
-    });
-    mic.onclick = () => {
-      if (listening) { dict.stop().catch(() => {}); return; }
-      dict.start().catch(err => {
-        if (err && err.code === "not_granted") { mic.hidden = true; $("live").textContent = "文字で教えてね"; }
-      });
-    };
+  // ---------- 音声認識（マイク） ----------
+  // Engines, tried in the order the settings prefer:
+  //   dictation  … Claude's dictation (only inside claude.ai)
+  //   webspeech  … the browser's own recognizer (not available in iPhone home-screen apps)
+  //   openrouter … record here, send to OpenRouter's transcription API
+  // If none can work, the child is asked to type instead.
+  const STT_DEFAULT = "openai/whisper-large-v3-turbo";
+  const STT_MODELS = [
+    ["openai/whisper-large-v3-turbo", "Whisper Large V3 Turbo（いちばん安い）"],
+    ["openai/whisper-large-v3", "Whisper Large V3"],
+    ["openai/gpt-4o-mini-transcribe", "GPT-4o Mini Transcribe（精度高め）"],
+    ["openai/gpt-4o-transcribe", "GPT-4o Transcribe（いちばん高精度）"],
+    ["openai/whisper-1", "Whisper 1"],
+  ];
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ENGINES = {};
+  const failedEngines = new Set();
+  let activeEngine = null;
+  const sttKey = () => (API.sttKey || (API.provider === "openrouter" ? API.key : "") || "").trim();
+  const ENGINE_LABEL = { dictation: "Claude の音声入力", webspeech: "ブラウザの音声認識", openrouter: "OpenRouter で文字起こし" };
+
+  function engineOrder() {
+    const pref = S.sttMode === "openrouter" ? ["openrouter", "dictation", "webspeech"] : ["dictation", "webspeech", "openrouter"];
+    return pref.filter(n => ENGINES[n].available() && !failedEngines.has(n));
+  }
+  function micUI(state) {   // idle | listening | working
+    const mic = $("mic");
+    mic.classList.toggle("on", state === "listening");
+    mic.classList.toggle("working", state === "working");
+    mic.innerHTML = state === "listening" ? ICON_STOP : ICON_MIC;
+    setListening(state === "listening");
+    setThinking(state === "working");
+  }
+  function micDone(text) {
+    activeEngine = null; micUI("idle"); $("live").textContent = "";
+    if (IS_IOS) { audioNudge(); try { speechSynthesis.cancel(); } catch (e) {} }   // leave "recording" audio mode
+    text = (text || "").trim();
+    if (text) setTimeout(() => handle(text), IS_IOS ? 250 : 0);
+  }
+  function micFail(name, msg, permanent = true) {
+    if (permanent) failedEngines.add(name);
+    activeEngine = null; micUI("idle");
+    const next = engineOrder();
+    if (next.length) $("live").textContent = `${msg} もう一度マイクを押すと、${ENGINE_LABEL[next[0]]}で聞くよ。`;
+    else askToType(msg);
+  }
+  function askToType(msg) {
+    $("live").textContent = `${msg ? msg + " " : ""}音声認識が使えないので、下の入力欄に文字で書いてね ✏️`;
+    say("ごめんね、いまは声が聞けないの。文字で教えてね！");
+    try { $("input").focus(); } catch (e) {}
+  }
+  $("mic").onclick = () => {
+    if (activeEngine) { activeEngine.stop(); return; }
+    const list = engineOrder();
+    if (!list.length) { askToType(noEngineReason()); return; }
+    activeEngine = ENGINES[list[0]];
+    activeEngine.start();      // must run straight from the tap (iPhone / browsers require it)
+  };
+  function noEngineReason() {
+    if (S.sttMode === "openrouter") {
+      if (window.claude) return "claude.ai の中では OpenRouter の文字起こしは使えないよ。";
+      if (!sttKey()) return "OpenRouter のキーが入っていないよ（⚙️の設定）。";
+    }
+    if (IS_IOS && isStandalone()) return "iPhone のホーム画面アプリでは、ブラウザの音声認識は使えないよ。";
+    return "";
   }
 
-  // Browser speech recognition, for the standalone HTML (outside claude.ai)
-  function setupWebSpeech() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return;
-    const mic = $("mic"); mic.hidden = false;
-    let rec = null, buf = "", listening = false;
-    const setUI = on => { listening = on; mic.classList.toggle("on", on); mic.innerHTML = on ? ICON_STOP : ICON_MIC; setListening(on); };
-    mic.onclick = () => {
-      if (listening && rec) { rec.stop(); return; }
-      rec = new SR(); rec.lang = "ja-JP"; rec.interimResults = true; rec.continuous = false;
-      buf = "";
-      rec.onstart = () => { setUI(true); $("live").textContent = "聞いてるよ……"; };
+  // --- Claude's dictation (claude.ai) ---
+  ENGINES.dictation = {
+    buf: "",
+    available: () => !!dict,
+    start() {
+      this.buf = "";
+      dict.start().catch(err => {
+        if (err && err.code === "not_granted") micFail("dictation", "マイクが許可されていないみたい。");
+        else if (activeEngine === this) { activeEngine = null; micUI("idle"); }
+      });
+    },
+    stop() { dict.stop().catch(() => {}); },
+  };
+  function wireDictation() {
+    const E = ENGINES.dictation;
+    dict.onPartial(({ text }) => { if (activeEngine === E) $("live").textContent = (E.buf + text) || "聞いてるよ……"; });
+    dict.onFinal(({ text }) => { if (activeEngine === E) { E.buf += text; $("live").textContent = E.buf; } });
+    dict.onState(({ state }) => {
+      if (activeEngine !== E) return;
+      if (state === "listening") { micUI("listening"); $("live").textContent = "聞いてるよ……"; }
+      if (state === "idle") { const t = E.buf; E.buf = ""; micDone(t); }
+    });
+  }
+
+  // --- the browser's recognizer ---
+  ENGINES.webspeech = {
+    available: () => !!SR && !window.claude && !(IS_IOS && isStandalone()),
+    start() {
+      const rec = new SR(); this.rec = rec; let buf = "";
+      rec.lang = "ja-JP"; rec.interimResults = true; rec.continuous = false;
+      rec.onstart = () => { micUI("listening"); $("live").textContent = "聞いてるよ……"; };
       rec.onresult = ev => {
         let interim = "";
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -1157,28 +1231,155 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
         }
         $("live").textContent = (buf + interim) || "聞いてるよ……";
       };
+      let failedMsg = "";
       rec.onerror = ev => {
-        if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
-          mic.hidden = true;
-          const why = !window.isSecureContext
-            ? "この開き方（ファイルを直接）ではマイクが使えません。https か localhost で開いてね"
-            : ev.error === "service-not-allowed"
-              ? "音声認識のサービスが使えません（Googleアプリが無効かも）"
-              : "マイクが許可されていません（ブラウザの設定を見てね）";
-          $("live").textContent = `${why}［${ev.error}］`;
-        } else if (ev.error === "no-speech") {
-          $("live").textContent = "聞こえなかったよ。もう一度押してね";
-        }
+        if (ev.error === "not-allowed") failedMsg = !window.isSecureContext ? "この開き方（ファイルを直接）ではマイクが使えないよ。" : "マイクが許可されていないみたい。";
+        else if (ev.error === "service-not-allowed") failedMsg = "この開き方では、ブラウザの音声認識が使えないみたい。";
+        else if (ev.error === "no-speech") $("live").textContent = "聞こえなかったよ。もう一度押してね";
       };
       rec.onend = () => {
-        setUI(false); const t = buf; buf = ""; $("live").textContent = "";
-        if (IS_IOS) { audioNudge(); try { speechSynthesis.cancel(); } catch (e) {} }   // leave "recording" audio mode
-        if (t.trim()) setTimeout(() => handle(t), IS_IOS ? 250 : 0);
+        this.rec = null;
+        if (failedMsg) micFail("webspeech", failedMsg);
+        else micDone(buf);
       };
-      try { rec.start(); } catch (e) {}
-    };
+      try { rec.start(); } catch (e) { micFail("webspeech", "ブラウザの音声認識が始められなかったよ。"); }
+    },
+    stop() { try { this.rec && this.rec.stop(); } catch (e) {} },
+  };
+
+  // --- record here, transcribe with OpenRouter ---
+  function encodeWav(chunks, inRate, outRate = 16000) {
+    let total = 0; for (const c of chunks) total += c.length;
+    const all = new Float32Array(total); let off = 0; for (const c of chunks) { all.set(c, off); off += c.length; }
+    const ratio = inRate / outRate, outLen = Math.floor(total / ratio);
+    const buf = new ArrayBuffer(44 + outLen * 2), v = new DataView(buf);
+    const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+    w(0, "RIFF"); v.setUint32(4, 36 + outLen * 2, true); w(8, "WAVE"); w(12, "fmt ");
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, outRate, true); v.setUint32(28, outRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, "data"); v.setUint32(40, outLen * 2, true);
+    for (let i = 0; i < outLen; i++) {
+      const a = Math.floor(i * ratio), b = Math.min(total, Math.floor((i + 1) * ratio));
+      let s = 0; for (let j = a; j < b; j++) s += all[j]; s = b > a ? s / (b - a) : all[a] || 0;
+      s = Math.max(-1, Math.min(1, s)); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return new Uint8Array(buf);
   }
-  if (!window.claude) setupWebSpeech();
+  function toB64(bytes) {
+    let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  async function transcribe(wav) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
+        method: "POST", signal: ctl.signal,
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + sttKey(), "X-Title": "Pippi Todo" },
+        body: JSON.stringify({ model: S.sttModel || STT_DEFAULT, input_audio: { data: toB64(wav), format: "wav" }, language: "ja" }),
+      });
+      if (!res.ok) {
+        let msg = ""; try { const j = await res.json(); msg = (j.error && (j.error.message || j.error.type)) || ""; } catch (e) {}
+        const err = new Error(msg || ("HTTP " + res.status)); err.status = res.status; throw err;
+      }
+      const j = await res.json();
+      return String(j.text || "").trim();
+    } finally { clearTimeout(t); }
+  }
+  function sttErr(e) {
+    if (e && e.name === "AbortError") return ["文字にするのに時間がかかりすぎたよ。", false];
+    if (e && (e.status === 401 || e.status === 403)) return ["OpenRouter のキーが使えないみたい。", true];
+    if (e && e.status === 402) return ["OpenRouter の残高が足りないみたい。", true];
+    if (e && (e.status === 400 || e.status === 404)) return ["文字起こしのモデルが使えないみたい（⚙️で別のモデルを選んでね）。", true];
+    if (e && e.status === 429) return ["ちょっと使いすぎ。少し待ってね。", false];
+    if (e instanceof TypeError) return ["OpenRouter につながらなかったよ。", false];
+    return ["うまく文字にできなかったよ。", false];
+  }
+  ENGINES.openrouter = {
+    available: () => !window.claude && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+      && !!(window.AudioContext || window.webkitAudioContext) && !!sttKey(),
+    async start() {
+      micUI("listening"); $("live").textContent = "聞いてるよ……";
+      // create and start the audio engine right inside the tap: iPhone keeps it paused otherwise
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      try { ctx.resume(); } catch (e) {}
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
+      catch (e) { ctx.close().catch(() => {}); return micFail("openrouter", e && e.name === "NotAllowedError" ? "マイクが許可されていないみたい。" : "マイクが使えなかったよ。"); }
+      if (activeEngine !== this) { stream.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {}); return; }
+      try { if (ctx.state === "suspended") await ctx.resume(); } catch (e) {}
+      const src = ctx.createMediaStreamSource(stream);
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      const chunks = [], bufMs = 4096 / ctx.sampleRate * 1000;
+      let elapsed = 0, floor = 0, floorN = 0, first = -1, last = -1, silentMs = 0, done = false;
+      let watchdog = 0;
+      const finish = async reason => {
+        if (done) return; done = true; clearTimeout(watchdog);
+        try { proc.disconnect(); src.disconnect(); } catch (e) {}
+        stream.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {});
+        if (first < 0) {   // never heard anything: don't send silence
+          activeEngine = null; micUI("idle"); $("live").textContent = "聞こえなかったよ。もう一度押してね";
+          if (IS_IOS) audioNudge(); return;
+        }
+        micUI("working"); $("live").textContent = "文字にしているよ……";
+        // only send the part with speech in it (billing is per second)
+        const keep = chunks.slice(Math.max(0, first - 2), Math.min(chunks.length, last + 3));
+        try { micDone(await transcribe(encodeWav(keep, ctx.sampleRate))); }
+        catch (e) { const [msg, perm] = sttErr(e); micFail("openrouter", msg, perm); }
+      };
+      this.finish = finish;
+      proc.onaudioprocess = ev => {
+        if (done) return;
+        const d = ev.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d));
+        let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+        const rms = Math.sqrt(sum / d.length); elapsed += bufMs;
+        if (elapsed < 350) { floor += rms; floorN++; return; }      // learn the room's background noise
+        const thr = Math.max(0.012, (floor / Math.max(1, floorN)) * 3);
+        if (rms > thr) { if (first < 0) first = chunks.length - 1; last = chunks.length - 1; silentMs = 0; }
+        else if (first >= 0) silentMs += bufMs;
+        if (first >= 0 && silentMs > 1200) finish("silence");     // stopped talking
+        else if (first < 0 && elapsed > 7000) finish("nothing");
+        else if (elapsed > 15000) finish("max");
+      };
+      src.connect(proc); proc.connect(ctx.destination);
+      watchdog = setTimeout(() => finish("max"), 16000);    // in case audio never starts flowing
+      $("live").textContent = "聞いてるよ……（話し終わったら自動で止まるよ）";
+    },
+    stop() { this.finish && this.finish("manual"); },
+  };
+
+  function sttStatusText() {
+    const order = engineOrder();
+    if (!order.length) return "いまは音声認識が使えません（文字で入力）。" + (noEngineReason() ? " " + noEngineReason() : "");
+    const use = order[0];
+    let t = "いま使うのは：" + ENGINE_LABEL[use] + (use === "openrouter" ? `（${(STT_MODELS.find(m => m[0] === (S.sttModel || STT_DEFAULT)) || [0, S.sttModel])[1]}）` : "");
+    if (S.sttMode === "openrouter" && use !== "openrouter") t += "。OpenRouter は使えないので代わりに使います：" + (noEngineReason() || "");
+    if (S.sttMode !== "openrouter" && use === "openrouter") t += "。ブラウザの音声認識が使えないので代わりに使います";
+    return t;
+  }
+
+  function loadSttUI() {
+    const sel = $("sSttModel");
+    if (!sel.options.length) for (const [id, label] of STT_MODELS) sel.append(new Option(label, id));
+    $("sSttMode").value = S.sttMode || "browser";
+    sel.value = STT_MODELS.some(m => m[0] === S.sttModel) ? S.sttModel : STT_DEFAULT;
+    $("aSttKey").value = API.sttKey || "";
+    refreshSttUI();
+  }
+  function refreshSttUI() {
+    const or = $("sSttMode").value === "openrouter";
+    $("sttModelRow").hidden = !or;
+    $("sttKeyRow").hidden = !or || (API.provider === "openrouter" && !!API.key && !API.sttKey);   // the AI's OpenRouter key is reused when there is one
+    $("sttStatus").textContent = sttStatusText();
+  }
+  function readSttUI() {
+    S.sttMode = $("sSttMode").value; S.sttModel = $("sSttModel").value;
+    API.sttKey = $("aSttKey").value.trim(); saveApi(); save();
+    failedEngines.clear();      // settings changed: give every method another chance
+    refreshSttUI();
+  }
+  ["sSttMode", "sSttModel", "aSttKey"].forEach(id => $(id).addEventListener("change", readSttUI));
+  $("aProvider").addEventListener("change", () => setTimeout(refreshSttUI, 0));
+  $("aKey").addEventListener("change", () => setTimeout(refreshSttUI, 0));
 
   // ---------- settings ----------
   const sheet = $("sheetBg");
@@ -1215,7 +1416,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     } catch (e) { apiError(e); } finally { clearTimeout(to); }
   };
   $("gear").onclick = () => { $("sName").value = S.name; $("sNudge").value = String(S.nudgeMin); $("sVoice").value = S.voice ? "1" : "0"; $("sReveal").value = S.reveal ? "1" : "0"; $("sHome").value = homeList().join("\n");
-    fillVoiceSelect(); $("sPitch").value = S.pitch; $("sRate").value = S.rate; showSliders(); loadApiUI(); showInstall();
+    fillVoiceSelect(); $("sPitch").value = S.pitch; $("sRate").value = S.rate; showSliders(); loadApiUI(); showInstall(); loadSttUI();
     sheet.classList.add("open"); };
   function showSliders() {
     $("pitchV").textContent = (+$("sPitch").value).toFixed(1);
