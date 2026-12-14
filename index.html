@@ -20,7 +20,7 @@
     --accent:#ff8a3d; --accent2:#ffc93c; --ok:#4cc38a; --line:#f1e2cf;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%}
+  html,body{margin:0} html{height:100%} body{min-height:100%}
   html{-webkit-text-size-adjust:100%; text-size-adjust:100%}
   button{-webkit-appearance:none; appearance:none; -webkit-tap-highlight-color:transparent; font-family:inherit}
   svg{display:block}
@@ -155,19 +155,10 @@
   .txt{cursor:pointer}
   .row textarea{font:inherit; font-size:16px; border:2px solid var(--line); border-radius:12px; padding:8px 10px; width:100%; min-height:130px; color:var(--ink); resize:vertical}
   .row.col{flex-direction:column; align-items:stretch}
-  /* ぴっぴを上に固定（スクロールすると少し小さくなる） */
+  /* ぴっぴを上に固定（大きさはそのまま） */
   .pinned{position:sticky; top:0; z-index:15; padding-bottom:8px;
     background:rgba(255,247,236,.93); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); transition:box-shadow .2s}
   .pinned.scrolled{box-shadow:0 8px 16px -12px rgba(74,59,47,.35)}
-  .pinned .mascot{transition:transform .3s ease, width .25s ease, height .25s ease}
-  .pinned.compact header{padding-top:4px}
-  .pinned.compact .mascot{width:58px; height:58px}
-  .pinned.compact .bubble{font-size:16px; min-height:0; padding:8px 12px; margin-top:2px}
-  .pinned.compact .bubble:before{top:14px}
-  .pinned.compact .progress{margin-top:6px}
-  .pinned.compact .progress-label{font-size:12px}
-  .pinned.compact .breakbar{margin-top:2px}
-  .pinned.compact .breakbar button{padding:5px 12px; font-size:14px}
   .checks{background:var(--card); border-radius:20px; padding:12px 14px; box-shadow:0 3px 0 var(--line); margin-bottom:12px; display:none}
   .checks.show{display:block}
   .checks-head{display:flex; justify-content:space-between; align-items:center; font-weight:800; font-size:16px; margin-bottom:6px}
@@ -1845,13 +1836,8 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
 
   // ---------- ぴっぴを上に固定 ----------
   (() => {
-    const pin = $("pinned"); let compact = false;
-    const onScroll = () => {
-      const y = window.scrollY || document.documentElement.scrollTop;
-      pin.classList.toggle("scrolled", y > 4);
-      if (!compact && y > 60) { compact = true; pin.classList.add("compact"); }        // hysteresis: no flicker
-      else if (compact && y < 10) { compact = false; pin.classList.remove("compact"); }
-    };
+    const pin = $("pinned");
+    const onScroll = () => pin.classList.toggle("scrolled", (window.scrollY || document.documentElement.scrollTop) > 4);
     window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
   })();
 
