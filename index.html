@@ -155,6 +155,19 @@
   .txt{cursor:pointer}
   .row textarea{font:inherit; font-size:16px; border:2px solid var(--line); border-radius:12px; padding:8px 10px; width:100%; min-height:130px; color:var(--ink); resize:vertical}
   .row.col{flex-direction:column; align-items:stretch}
+  /* ぴっぴを上に固定（スクロールすると少し小さくなる） */
+  .pinned{position:sticky; top:0; z-index:15; padding-bottom:8px;
+    background:rgba(255,247,236,.93); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); transition:box-shadow .2s}
+  .pinned.scrolled{box-shadow:0 8px 16px -12px rgba(74,59,47,.35)}
+  .pinned .mascot{transition:transform .3s ease, width .25s ease, height .25s ease}
+  .pinned.compact header{padding-top:4px}
+  .pinned.compact .mascot{width:58px; height:58px}
+  .pinned.compact .bubble{font-size:16px; min-height:0; padding:8px 12px; margin-top:2px}
+  .pinned.compact .bubble:before{top:14px}
+  .pinned.compact .progress{margin-top:6px}
+  .pinned.compact .progress-label{font-size:12px}
+  .pinned.compact .breakbar{margin-top:2px}
+  .pinned.compact .breakbar button{padding:5px 12px; font-size:14px}
   .checks{background:var(--card); border-radius:20px; padding:12px 14px; box-shadow:0 3px 0 var(--line); margin-bottom:12px; display:none}
   .checks.show{display:block}
   .checks-head{display:flex; justify-content:space-between; align-items:center; font-weight:800; font-size:16px; margin-bottom:6px}
@@ -199,6 +212,7 @@
 </head>
 <body>
 
+<div class="pinned" id="pinned">
 <div class="topbar">
   <div class="stars" id="stars">⭐ 0</div>
   <button class="gear" id="gear" aria-label="保護者の設定"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -234,6 +248,7 @@
 <div class="progress"><i id="bar"></i></div>
 <div class="progress-label" id="plabel"></div>
 <div class="breakbar" id="breakbar"><span id="breakText"></span><button id="breakBtn">☕ 休憩する</button></div>
+</div>
 
 <main>
   <section class="checks" id="checks">
@@ -297,6 +312,8 @@
     <div class="row" id="sttModelRow"><span>文字起こしモデル</span><select id="sSttModel"></select></div>
     <div class="row" id="sttKeyRow"><span>OpenRouter キー<br><small>（文字起こし用・AIで同じキーを使うなら不要）</small></span><input type="password" id="aSttKey" placeholder="sk-or-..." autocomplete="off"></div>
     <p class="note" id="sttStatus"></p>
+    <div class="btns"><button class="btn" id="sttPlay">🔁 最後の録音を聞く</button></div>
+    <p class="note" id="sttLast">まだ録音はありません（OpenRouter で聞いたときだけ残ります）。</p>
     <div id="installBox">
       <h3>アプリとして入れる</h3>
       <p class="note" id="installNote"></p>
@@ -1225,6 +1242,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
 いまのやることリスト: ${JSON.stringify(list)}
 いま やっているタスク: ${cur ? `${cur.title}（id: ${cur.id}）` : "なし"}${S.breakStart ? "（いまは休憩中）" : ""}
 子供の発話: 「${text}」
+（音声認識の結果なので、聞き間違い・誤字・ひらがなが混じることがあります。意味を汲み取って解釈してください）
 
 この発話を読みとって、JSONだけを返してください。かならず "reply" を最初に書くこと:
 {"reply":"子供への返事(40文字以内)",
@@ -1479,14 +1497,50 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return btoa(s);
   }
-  async function transcribe(wav) {
+  // ③ Whisper-style models sometimes invent text from short/quiet audio, or echo the hint back. Drop those.
+  const STT_FAKE = /(ご視聴|ご清聴|チャンネル登録|高評価|字幕|最後までご覧|次の動画|お届けしました|提供は)/;
+  function cleanTranscript(raw) {
+    const t = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!t) return ["", "空でした"];
+    if (STT_FAKE.test(t)) return ["", "聞こえていない言葉が出てきたので捨てました"];
+    if (t.length >= 8 && (t.match(/、/g) || []).length >= 3 && sttHint().includes(t.replace(/。$/, ""))) return ["", "ヒントの言葉をそのまま返してきたので捨てました"];
+    return [t, ""];
+  }
+  let lastRec = null;
+  function showLastRec() {
+    const el = $("sttLast"); if (!el) return;
+    if (!lastRec) { el.textContent = "まだ録音はありません（OpenRouter で聞いたときだけ残ります）。"; return; }
+    const m = (STT_MODELS.find(x => x[0] === lastRec.model) || [0, lastRec.model])[1];
+    el.textContent = `最後の録音：${lastRec.sec}秒・${m}・聞き取った文字「${lastRec.text == null ? "（まだ）" : lastRec.text}」` + (lastRec.note ? `（${lastRec.note}）` : "");
+  }
+  $("sttPlay").onclick = async () => {
+    showLastRec(); if (!lastRec) return;
+    try {
+      const ctx = ensureAudio(); const buf = await decodeAudio(lastRec.wav.buffer.slice(0));
+      const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start();
+    } catch (e) { $("sttLast").textContent += "（再生できませんでした）"; }
+  };
+
+  // words ぴっぴ hears a lot, plus today's list: passed to the transcriber as a vocabulary hint
+  const STT_VOCAB = ["ぴっぴ", "宿題", "お風呂", "ランドセル", "手を洗う", "連絡帳", "給食袋", "休憩", "再開", "ただいま", "終わった", "できた", "足す", "引く"];
+  function sttHint() {
+    const titles = S.tasks.filter(t => !t.done).map(t => t.title).slice(0, 8);
+    const words = [...new Set(titles.concat(STT_VOCAB))].join("、");
+    return ("子供がやることについて話しています。" + words + "。").slice(0, 220);
+  }
+  let sttHintsOff = false;
+  async function transcribe(wav, noHints) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+    const body = { model: S.sttModel || STT_DEFAULT, input_audio: { data: toB64(wav), format: "wav" }, language: "ja", temperature: 0 };
+    const hinted = !noHints && !sttHintsOff;
+    if (hinted) { const prompt = sttHint(); body.provider = { options: { openai: { prompt }, groq: { prompt } } }; }
     try {
       const res = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
         method: "POST", signal: ctl.signal,
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + sttKey(), "X-Title": "Pippi Todo" },
-        body: JSON.stringify({ model: S.sttModel || STT_DEFAULT, input_audio: { data: toB64(wav), format: "wav" }, language: "ja" }),
+        body: JSON.stringify(body),
       });
+      if (!res.ok && hinted && (res.status === 400 || res.status === 422)) { sttHintsOff = true; clearTimeout(t); return transcribe(wav, true); }
       if (!res.ok) {
         let msg = ""; try { const j = await res.json(); msg = (j.error && (j.error.message || j.error.type)) || ""; } catch (e) {}
         const err = new Error(msg || ("HTTP " + res.status)); err.status = res.status; throw err;
@@ -1520,21 +1574,30 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
       const src = ctx.createMediaStreamSource(stream);
       const proc = ctx.createScriptProcessor(4096, 1, 1);
       const chunks = [], bufMs = 4096 / ctx.sampleRate * 1000;
-      let elapsed = 0, floor = 0, floorN = 0, first = -1, last = -1, silentMs = 0, done = false;
+      const PRE = Math.ceil(500 / bufMs), POST = Math.ceil(400 / bufMs);    // keep ~0.5s before / ~0.4s after the voice
+      let elapsed = 0, floor = 0, floorN = 0, first = -1, last = -1, silentMs = 0, done = false, peak = 0, voicedMs = 0;
       let watchdog = 0;
       const finish = async reason => {
         if (done) return; done = true; clearTimeout(watchdog);
         try { proc.disconnect(); src.disconnect(); } catch (e) {}
         stream.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {});
-        if (first < 0) {   // never heard anything: don't send silence
+        if (first < 0 || voicedMs < 200 || peak < 0.015) {   // nothing (or almost nothing) heard: don't send it
           activeEngine = null; micUI("idle"); $("live").textContent = "聞こえなかったよ。もう一度押してね";
           if (IS_IOS) audioNudge(); return;
         }
         micUI("working"); $("live").textContent = "文字にしているよ……";
-        // only send the part with speech in it (billing is per second)
-        const keep = chunks.slice(Math.max(0, first - 2), Math.min(chunks.length, last + 3));
-        try { micDone(await transcribe(encodeWav(keep, ctx.sampleRate))); }
-        catch (e) { const [msg, perm] = sttErr(e); micFail("openrouter", msg, perm); }
+        // send the voice with a little room before and after it (billing is per second)
+        const keep = chunks.slice(Math.max(0, first - PRE), Math.min(chunks.length, last + 1 + POST));
+        const wav = encodeWav(keep, ctx.sampleRate);
+        lastRec = { wav, sec: +((wav.length - 44) / 32000).toFixed(1), model: S.sttModel || STT_DEFAULT, text: null, note: "" };
+        try {
+          const raw = await transcribe(wav);
+          const [text, why] = cleanTranscript(raw);
+          lastRec.text = raw; lastRec.note = why;
+          if (!text) { activeEngine = null; micUI("idle"); $("live").textContent = "うまく聞き取れなかったよ。もう一度ゆっくり話してね"; if (IS_IOS) audioNudge(); return; }
+          micDone(text);
+        }
+        catch (e) { const [msg, perm] = sttErr(e); lastRec.note = msg; micFail("openrouter", msg, perm); }
       };
       this.finish = finish;
       proc.onaudioprocess = ev => {
@@ -1542,11 +1605,14 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
         const d = ev.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d));
         let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
         const rms = Math.sqrt(sum / d.length); elapsed += bufMs;
-        if (elapsed < 350) { floor += rms; floorN++; return; }      // learn the room's background noise
-        const thr = Math.max(0.012, (floor / Math.max(1, floorN)) * 3);
-        if (rms > thr) { if (first < 0) first = chunks.length - 1; last = chunks.length - 1; silentMs = 0; }
+        if (rms > peak) peak = rms;
+        // learn the room's background noise in the first moment, but don't count speech as noise
+        // (children often start talking the instant they tap)
+        if (elapsed < 350 && rms < 0.03) { floor += rms; floorN++; return; }
+        const thr = Math.min(0.03, Math.max(0.008, (floorN ? floor / floorN : 0.004) * 3));
+        if (rms > thr) { if (first < 0) first = chunks.length - 1; last = chunks.length - 1; silentMs = 0; voicedMs += bufMs; }
         else if (first >= 0) silentMs += bufMs;
-        if (first >= 0 && silentMs > 1200) finish("silence");     // stopped talking
+        if (first >= 0 && silentMs > 1700) finish("silence");     // stopped talking (allows "えっとー…" pauses)
         else if (first < 0 && elapsed > 7000) finish("nothing");
         else if (elapsed > 15000) finish("max");
       };
@@ -1751,7 +1817,7 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     } catch (e) { apiError(e); } finally { clearTimeout(to); }
   };
   $("gear").onclick = () => { $("sName").value = S.name; $("sNudge").value = String(S.nudgeMin); $("sVoice").value = S.voice ? "1" : "0"; $("sReveal").value = S.reveal ? "1" : "0"; $("sHome").value = homeList().join("\n");
-    fillVoiceSelect(); $("sPitch").value = S.pitch; $("sRate").value = S.rate; showSliders(); loadApiUI(); showInstall(); loadSttUI(); loadTtsUI();
+    fillVoiceSelect(); $("sPitch").value = S.pitch; $("sRate").value = S.rate; showSliders(); loadApiUI(); showInstall(); loadSttUI(); loadTtsUI(); showLastRec();
     sheet.classList.add("open"); };
   function showSliders() {
     $("pitchV").textContent = (+$("sPitch").value).toFixed(1);
@@ -1776,6 +1842,18 @@ JSONだけで返す: {"reply":"..."}`, live, 8000);
     else { startBreak(); say("わかった！ ゆっくり休んでね☕"); }
   };
   $("sReset").onclick = () => { S.tasks = []; S.stars = 0; S.checks = []; S.breakStart = null; S.focusId = null; save(); render(); renderChecks(); say("リセットしたよ。また教えてね！"); };
+
+  // ---------- ぴっぴを上に固定 ----------
+  (() => {
+    const pin = $("pinned"); let compact = false;
+    const onScroll = () => {
+      const y = window.scrollY || document.documentElement.scrollTop;
+      pin.classList.toggle("scrolled", y > 4);
+      if (!compact && y > 60) { compact = true; pin.classList.add("compact"); }        // hysteresis: no flicker
+      else if (compact && y < 10) { compact = false; pin.classList.remove("compact"); }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+  })();
 
   // ---------- new day: clear the list ----------
   const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
